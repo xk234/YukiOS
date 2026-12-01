@@ -1,6 +1,9 @@
 /**
- * XK's Corner - Blocksi DOM Cleaner Service
- * Auto-starts with YukiOS. Fully controllable from the XK's Corner app.
+ * XK Blocksi Cleaner – SAFE version for YukiOS
+ * Path: webos-desktop/src/services/xkBlocksiCleaner.js
+ *
+ * Only removes clearly Blocksi-related nodes.
+ * Never touches YukiOS windows, taskbar, start menu, launchpad, dialogs, etc.
  */
 
 (function () {
@@ -8,10 +11,8 @@
 
   const DEFAULTS = {
     enabled: true,
-    forceSweepMs: 850,
-    mutationDebounceMs: 40,
-    maxZIndexKill: 9990,
-    protectYukiElements: true,
+    forceSweepMs: 1200,
+    mutationDebounceMs: 80,
     debug: false
   };
 
@@ -22,13 +23,17 @@
   let intervalId = null;
   let running = false;
 
+  // Only exact / high-confidence Blocksi targets
   const SELECTORS = [
     "#blocksi-notifications",
     ".blocksi-notifications",
     "#__blocksi_iframe_blocked__",
-    '[id*="blocksi" i]',
-    '[class*="blocksi" i]',
     "[data-blocksi]",
+    "[data-blocksi-processed]",
+    "[data-blocksi-src]",
+    "[data-blocksi-yt-allowed]",
+    "[data-blocksi-restorable]",
+    "[data-blocksi-embed-blocked]",
     ".blocksi-denied-overlay",
     ".blocksi-responsive-overlay",
     ".blocksi-copyable-caption",
@@ -39,68 +44,83 @@
     'img[src*="yt-shorts-block"]'
   ];
 
-  const TEXT_MARKERS = [
-    "this content is unavailable",
-    "is currently blocked by your administrator",
-    "blocked by your administrator",
-    "blocked by blocksi",
-    "content filtered"
-  ];
-
-  function log(...args) {
+  function log() {
     if (config.debug) {
-      console.debug("%c[XK Cleaner]", "color:#00ff9d;font-weight:bold", ...args);
+      try {
+        console.debug.apply(console, ["%c[XK Cleaner]", "color:#00ff9d;font-weight:bold"].concat([].slice.call(arguments)));
+      } catch (e) {}
     }
   }
 
+  /**
+   * HARD protection: never remove anything that belongs to YukiOS UI.
+   */
   function isProtected(el) {
-    if (!config.protectYukiElements) return false;
+    if (!el || el.nodeType !== 1) return true;
+
     try {
-      return !!el.closest?.(
-        "#desktop, #taskbar, #start-menu, .window, .wm-window, [data-yuki], [data-app], .yuki-window"
-      );
-    } catch {
+      if (
+        el.closest(
+          "#desktop, #taskbar, #start-menu, #start-button, " +
+            ".taskbar, .start-menu, .start-button, " +
+            ".window, .wm-window, .yuki-window, [data-yuki], [data-app], " +
+            ".window-content, .window-header, .window-title, " +
+            "#system-apps-win, #launchpad, .launchpad, " +
+            ".system-apps-window, .games-app-grid, " +
+            ".notification, .notification-center, #notification-center, " +
+            ".context-menu, .ctx-menu, .dialog, .modal, .os-dialog, " +
+            ".tray, .tray-item, .media-tray, " +
+            ".desktop-icon, .desktop-item, " +
+            "[class*='wm-'], [id*='wm-'], " +
+            "[class*='yuki'], [id*='yuki']"
+        )
+      ) {
+        return true;
+      }
       return false;
+    } catch (e) {
+      return true;
     }
   }
 
-  function isBlocksiOverlay(el) {
+  function isClearlyBlocksi(el) {
     if (!el || el.nodeType !== 1 || seen.has(el)) return false;
 
-    const id = (el.id || "").toLowerCase();
-    const cls = String(el.className || "").toLowerCase();
+    var id = (el.id || "").toLowerCase();
+    var cls = String(el.className || "").toLowerCase();
 
-    if (id.includes("blocksi") || cls.includes("blocksi")) return true;
-
-    try {
-      const style = getComputedStyle(el);
-      const z = parseInt(style.zIndex, 10) || 0;
-      const fixed = style.position === "fixed" || style.position === "absolute";
-      const covers =
-        el.offsetWidth >= innerWidth * 0.85 && el.offsetHeight >= innerHeight * 0.7;
-
-      if (fixed && covers && z >= config.maxZIndexKill) return true;
-    } catch {}
-
-    if (
-      el.querySelector?.(
-        'img[src*="youtube-denied"],img[src*="blocked_content"],img[src*="googleGameBlock"]'
-      )
-    ) {
+    if (id.indexOf("blocksi") !== -1 || cls.indexOf("blocksi") !== -1) return true;
+    if (el.hasAttribute && (el.hasAttribute("data-blocksi") || el.hasAttribute("data-blocksi-processed"))) {
       return true;
     }
 
-    const text = (el.textContent || "").toLowerCase().replace(/\s+/g, " ");
-    if (TEXT_MARKERS.some((t) => text.includes(t))) {
+    if (el.tagName === "IMG") {
+      var src = (el.getAttribute("src") || "").toLowerCase();
+      if (
+        src.indexOf("youtube-denied") !== -1 ||
+        src.indexOf("blocked_content") !== -1 ||
+        src.indexOf("googlegameblock") !== -1 ||
+        src.indexOf("yt-denied") !== -1 ||
+        src.indexOf("yt-shorts-block") !== -1
+      ) {
+        return true;
+      }
+    }
+
+    if (
+      el.querySelector &&
+      el.querySelector(
+        'img[src*="youtube-denied"],img[src*="blocked_content"],img[src*="googleGameBlock"],img[src*="yt-denied"]'
+      )
+    ) {
+      if (isProtected(el)) return false;
       try {
-        const style = getComputedStyle(el);
-        if (
-          (style.position === "fixed" || style.position === "absolute") &&
-          parseInt(style.zIndex, 10) > 5000
-        ) {
+        var style = getComputedStyle(el);
+        var z = parseInt(style.zIndex, 10) || 0;
+        if ((style.position === "fixed" || style.position === "absolute") && z > 10000) {
           return true;
         }
-      } catch {}
+      } catch (e) {}
     }
 
     return false;
@@ -109,10 +129,14 @@
   function safeRemove(el, reason) {
     if (!el || !el.parentNode || seen.has(el)) return false;
 
+    // Must be clearly Blocksi
+    if (!isClearlyBlocksi(el)) return false;
+
+    // If it's inside Yuki UI AND not clearly named blocksi, skip
     if (isProtected(el)) {
-      const id = (el.id || "").toLowerCase();
-      const cls = String(el.className || "").toLowerCase();
-      if (!id.includes("blocksi") && !cls.includes("blocksi")) {
+      var id = (el.id || "").toLowerCase();
+      var cls = String(el.className || "").toLowerCase();
+      if (id.indexOf("blocksi") === -1 && cls.indexOf("blocksi") === -1 && !el.hasAttribute("data-blocksi")) {
         return false;
       }
     }
@@ -122,15 +146,15 @@
       el.remove();
       log("removed →", reason || el.id || el.className);
       return true;
-    } catch {
+    } catch (e) {
       return false;
     }
   }
 
   function scrubAttributes() {
     try {
-      const html = document.documentElement;
-      if (html?.hasAttribute("data-blocksi-proxy-probe")) {
+      var html = document.documentElement;
+      if (html && html.hasAttribute("data-blocksi-proxy-probe")) {
         html.removeAttribute("data-blocksi-proxy-probe");
       }
 
@@ -139,7 +163,8 @@
           "[data-blocksi-processed],[data-blocksi-src],[data-blocksi-yt-allowed]," +
             "[data-blocksi-restorable],[data-blocksi-embed-blocked],[data-blocksi]"
         )
-        .forEach((el) => {
+        .forEach(function (el) {
+          if (isProtected(el) && !isClearlyBlocksi(el)) return;
           [
             "data-blocksi-processed",
             "data-blocksi-src",
@@ -147,50 +172,46 @@
             "data-blocksi-restorable",
             "data-blocksi-embed-blocked",
             "data-blocksi"
-          ].forEach((a) => el.removeAttribute(a));
+          ].forEach(function (a) {
+            el.removeAttribute(a);
+          });
         });
-    } catch {}
+    } catch (e) {}
   }
 
   function restoreInteraction() {
     try {
-      const html = document.documentElement;
-      const body = document.body;
-      if (html) {
-        html.style.overflow = "";
-        html.style.pointerEvents = "";
+      var blocked = document.getElementById("__blocksi_iframe_blocked__");
+      if (blocked) {
+        document.documentElement.style.pointerEvents = "";
+        if (document.body) document.body.style.pointerEvents = "";
       }
-      if (body) {
-        body.style.overflow = "";
-        body.style.pointerEvents = "";
-        body.style.position = "";
-      }
-    } catch {}
+    } catch (e) {}
   }
 
-  function clean(root = document) {
+  function clean(root) {
     if (!config.enabled) return 0;
-    const now = Date.now();
-    if (now - lastSweep < 20) return 0;
+    root = root || document;
+    var now = Date.now();
+    if (now - lastSweep < 40) return 0;
     lastSweep = now;
 
-    let removed = 0;
+    var removed = 0;
+    var i;
 
-    for (const sel of SELECTORS) {
+    for (i = 0; i < SELECTORS.length; i++) {
       try {
-        root.querySelectorAll(sel).forEach((el) => {
-          if (safeRemove(el, sel)) removed++;
+        root.querySelectorAll(SELECTORS[i]).forEach(function (el) {
+          if (safeRemove(el, SELECTORS[i])) removed++;
         });
-      } catch {}
+      } catch (e) {}
     }
 
     try {
-      root
-        .querySelectorAll("body > div, body > section, div[style*='position']")
-        .forEach((el) => {
-          if (isBlocksiOverlay(el) && safeRemove(el, "heuristic")) removed++;
-        });
-    } catch {}
+      root.querySelectorAll('[id*="blocksi" i], [class*="blocksi" i]').forEach(function (el) {
+        if (safeRemove(el, "blocksi-name")) removed++;
+      });
+    } catch (e) {}
 
     scrubAttributes();
     if (removed > 0) restoreInteraction();
@@ -201,28 +222,39 @@
     if (running) return;
     running = true;
 
-    const target = document.documentElement || document.body;
+    var target = document.documentElement || document.body;
     if (!target) {
       running = false;
       return;
     }
 
-    let debounce = null;
-    observer = new MutationObserver(() => {
+    var debounce = null;
+    observer = new MutationObserver(function () {
       clearTimeout(debounce);
-      debounce = setTimeout(() => clean(), config.mutationDebounceMs);
+      debounce = setTimeout(function () {
+        clean();
+      }, config.mutationDebounceMs);
     });
 
     observer.observe(target, {
       childList: true,
       subtree: true,
       attributes: true,
-      attributeFilter: ["style", "class", "id", "data-blocksi-proxy-probe"]
+      attributeFilter: [
+        "style",
+        "class",
+        "id",
+        "data-blocksi-proxy-probe",
+        "data-blocksi",
+        "data-blocksi-processed"
+      ]
     });
 
     clean();
-    intervalId = setInterval(() => clean(), config.forceSweepMs);
-    log("Background cleaner started");
+    intervalId = setInterval(function () {
+      clean();
+    }, config.forceSweepMs);
+    log("Safe cleaner started");
   }
 
   function stop() {
@@ -235,27 +267,35 @@
       clearInterval(intervalId);
       intervalId = null;
     }
-    log("Background cleaner stopped");
+    log("Cleaner stopped");
   }
 
   function updateConfig(newCfg) {
-    config = { ...config, ...newCfg };
+    for (var k in newCfg) {
+      if (Object.prototype.hasOwnProperty.call(newCfg, k)) config[k] = newCfg[k];
+    }
     if (config.enabled && !running) start();
     if (!config.enabled && running) stop();
   }
 
-  // Public API
   window.__xkCleaner = {
-    clean,
-    start,
-    stop,
-    updateConfig,
-    getConfig: () => ({ ...config }),
-    isRunning: () => running,
-    force: () => clean()
+    clean: clean,
+    start: start,
+    stop: stop,
+    updateConfig: updateConfig,
+    getConfig: function () {
+      var o = {};
+      for (var k in config) o[k] = config[k];
+      return o;
+    },
+    isRunning: function () {
+      return running;
+    },
+    force: function () {
+      return clean();
+    }
   };
 
-  // Auto-start
   function boot() {
     if (config.enabled) start();
   }
@@ -266,7 +306,6 @@
     boot();
   }
 
-  // Late safety starts
-  setTimeout(boot, 1500);
-  setTimeout(boot, 4000);
+  setTimeout(boot, 2000);
+  setTimeout(boot, 5000);
 })();
