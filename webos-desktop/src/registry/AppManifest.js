@@ -63,6 +63,17 @@ export const APP_MANIFESTS = [
     description:
       "System information including version, capabilities, credits, and privacy policy.",
   },
+    {
+    serviceKey: "xkcornerApp",
+    enhanced: true,
+    type: "system",
+    title: "XK's Corner",
+    icon: "fas fa-shield-halved",
+    launchType: "instance",
+    windowIdPatterns: ["xkcorner"],
+    category: "system",
+    description: "Unblockers, Tab Cloakers, and Anti-Extension tools for YukiOS.",
+  },
   {
     serviceKey: "newsApp",
     enhanced: true,
