@@ -604,7 +604,7 @@ export const APP_MANIFESTS = [
     targetUrl: "https://itch.io",
     windowSize: ["90vw", "85vh"],
   },
-   {
+     {
     serviceKey: "eaglercraftApp",
     enhanced: true,
     type: "system",
@@ -614,6 +614,7 @@ export const APP_MANIFESTS = [
     windowIdPatterns: ["eaglercraft"],
     category: "games",
     persistContentState: false,
+    skipRewrite: true,
     clippy: {
       message: "Launch Minecraft in the browser",
       animation: ClippyAnimation.Show,
