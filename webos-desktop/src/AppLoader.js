@@ -3,6 +3,7 @@ import { getWebAppClass } from "./apps/webApps.js";
 import { TerminalApp } from "./apps/terminal.js";
 import { CameraApp } from "./apps/camera.js";
 import { AboutApp } from "./apps/about.js";
+import { XkCornerApp } from "./apps/xkcorner.js";
 import { NewsApp } from "./apps/news.js";
 import { CalculatorApp } from "./apps/calculator.js";
 import { TaskManagerApp } from "./apps/taskManager.js";
@@ -59,6 +60,7 @@ const APP_CLASS_MAP = {
   terminalApp: TerminalApp,
   cameraApp: CameraApp,
   aboutApp: AboutApp,
+    xkcornerApp: XkCornerApp,
   newsApp: NewsApp,
   calculatorApp: CalculatorApp,
   taskManagerApp: TaskManagerApp,
