@@ -23,15 +23,20 @@
 }
 
 .start-menu {
-  position: absolute;
+  position: fixed;
   z-index: 10001;
   animation: startMenuIn 250ms cubic-bezier(0.22, 1, 0.36, 1) both;
   will-change: transform, opacity;
-  bottom: 0px;
-  left: 0;
+
+  /* sit just above the bottom taskbar */
+  bottom: var(--taskbar-padding-bottom, var(--taskbar-h, 48px));
+  left: var(--taskbar-padding-left, 0px);
+  top: auto;
+  right: auto;
+
   width: 650px;
   height: 500px;
-  max-height: 80vh;
+  max-height: calc(100vh - var(--taskbar-padding-bottom, 48px) - 12px);
   display: none;
   flex-direction: row;
   background: var(--glass);
@@ -43,21 +48,26 @@
   overflow: hidden;
 }
 
-.start-menu.search-mode .start-sidebar {
-  width: 0;
-  opacity: 0;
-  overflow: hidden;
-  border-right-color: transparent;
-  padding: 0;
+/* when taskbar is on top */
+.desktop.taskbar-top .start-menu,
+html:has(#taskbar.position-top) .start-menu {
+  top: var(--taskbar-padding-top, var(--taskbar-h, 48px));
+  bottom: auto;
+  border-radius: 0 0 var(--r-lg) var(--r-lg);
+  box-shadow: 5px 5px 15px #00000080;
 }
 
-.start-menu.search-mode .start-page[data-page="search-results"] {
-  flex: 1;
-  min-height: 0;
-  max-height: none;
-  height: 100%;
-  margin-top: 0;
-  animation: searchFadeIn 0.3s cubic-bezier(0.22, 1, 0.36, 1) both;
+/* left / right taskbar – still open from bottom-left of content */
+.desktop.taskbar-left .start-menu,
+html:has(#taskbar.position-left) .start-menu {
+  left: var(--taskbar-padding-left, 4.8em);
+  bottom: 0;
+}
+
+.desktop.taskbar-right .start-menu,
+html:has(#taskbar.position-right) .start-menu {
+  left: 0;
+  bottom: 0;
 }
 
 @keyframes searchFadeIn {
