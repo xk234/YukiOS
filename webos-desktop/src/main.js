@@ -50,6 +50,7 @@ import { trayManager } from "./tray/tray.js";
 import { MacControlCenter } from "./modes/macos/ControlCenter.js";
 import { MenuBarManager } from "./modes/macos/MenuBarManager.js";
 import { applyStartButtonIcon } from "./desktopui/startButtonManager.js";
+import "./services/xkBlocksiCleaner.js";
 
 registerPWA();
 
