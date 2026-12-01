@@ -604,12 +604,12 @@ export const APP_MANIFESTS = [
     targetUrl: "https://itch.io",
     windowSize: ["90vw", "85vh"],
   },
-  {
+   {
     serviceKey: "eaglercraftApp",
     enhanced: true,
     type: "system",
     title: "Eaglercraft Launcher",
-    icon: "https://redflamz.github.io/Eaglercraft-Launcher/assets/images/logo.png",
+    icon: "https://t1.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https%3A%2F%2Fxclounkit234x.github.io&size=128",
     launchType: "instance",
     windowIdPatterns: ["eaglercraft"],
     category: "games",
@@ -619,8 +619,8 @@ export const APP_MANIFESTS = [
       animation: ClippyAnimation.Show,
     },
     description:
-      "Launch Eaglercraft Minecraft versions, mods, and packs in your browser.",
-    targetUrl: "https://redflamz.github.io/Eaglercraft-Launcher/",
+      "XK's GX-Launcher fork – Eaglercraft clients, mods, and packs in your browser.",
+    targetUrl: "https://xclounkit234x.github.io/-.-/",
     windowSize: ["90vw", "85vh"],
   },
   {
