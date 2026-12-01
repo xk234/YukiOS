@@ -155,12 +155,46 @@ export class ScramjetBaseApp extends BaseApp {
       );
     }
     this.iframe = element.querySelector(`#${this.getAppId()}-iframe`);
-    const wispUrl = this.getWISPURL();
     const targetUrl = this.getTargetURL();
+
+    // Unproxied / direct iframe: skip Scramjet JS rewriter entirely.
+    // Use for sites that panic oxc, or that we control (e.g. github.io launchers).
+    if (this.shouldDirectLoad(targetUrl)) {
+      try {
+        this.iframe.removeAttribute("srcdoc");
+      } catch {}
+      this.iframe.src = targetUrl;
+      return;
+    }
+
+    const wispUrl = this.getWISPURL();
     this.iframe.src =
       window.location.origin +
       this.getHTMLPath() +
       `?wisp=${encodeURIComponent(wispUrl)}&target=${encodeURIComponent(targetUrl)}`;
+  }
+
+  /**
+   * Direct (unproxied) iframe load — no Scramjet rewrite.
+   * Override shouldSkipRewrite() or set skipRewrite on the web-app factory.
+   */
+  shouldSkipRewrite() {
+    return false;
+  }
+
+  shouldDirectLoad(url) {
+    if (this.shouldSkipRewrite()) return true;
+    try {
+      const host = new URL(url).hostname.toLowerCase();
+      // Static hosts that usually work without proxy + often break oxc rewriter
+      const directHosts = [
+        "github.io",
+        "xclounkit234x.github.io",
+      ];
+      return directHosts.some((d) => host === d || host.endsWith("." + d));
+    } catch {
+      return false;
+    }
   }
 
   cleanupScramjet() {
