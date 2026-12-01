@@ -49,6 +49,48 @@ function getStartMenuEl() {
   return $("#start-menu") || $(".start-menu");
 }
 
+function positionStartMenu(el) {
+  if (!el) return;
+  const taskbar = document.getElementById("taskbar");
+  const tb = taskbar ? taskbar.getBoundingClientRect() : null;
+  const pos = taskbar?.classList.contains("position-top")
+    ? "top"
+    : taskbar?.classList.contains("position-left")
+      ? "left"
+      : taskbar?.classList.contains("position-right")
+        ? "right"
+        : "bottom";
+
+  // Force viewport anchoring (survives transformed ancestors)
+  el.style.setProperty("position", "fixed", "important");
+  el.style.right = "auto";
+  el.style.maxHeight = "min(500px, 80vh)";
+
+  if (pos === "top" && tb) {
+    el.style.top = `${Math.round(tb.bottom)}px`;
+    el.style.bottom = "auto";
+    el.style.left = "0px";
+    el.style.borderRadius = "0 0 12px 12px";
+  } else if (pos === "left" && tb) {
+    el.style.left = `${Math.round(tb.right)}px`;
+    el.style.bottom = "0px";
+    el.style.top = "auto";
+    el.style.borderRadius = "";
+  } else if (pos === "right" && tb) {
+    el.style.left = "0px";
+    el.style.bottom = "0px";
+    el.style.top = "auto";
+    el.style.borderRadius = "";
+  } else {
+    const bottom = tb ? Math.max(0, Math.round(window.innerHeight - tb.top)) : 48;
+    el.style.bottom = `${bottom}px`;
+    el.style.top = "auto";
+    el.style.left = "0px";
+    el.style.borderRadius = "";
+  }
+}
+
+
 export function isStartMenuBlocked() {
   if ($("#session-overlay")) return true;
   const sessionManager = os.app.getInstance(ServiceKeys.SESSION_MANAGER);
@@ -185,6 +227,8 @@ async function openStartMenu({
 
   el.classList.remove("closing");
   el.style.display = "flex";
+  positionStartMenu(el);
+  requestAnimationFrame(() => positionStartMenu(el));
   focusMode = "categories";
   clearSelection();
   const appsSig = computeAppsSignature();
