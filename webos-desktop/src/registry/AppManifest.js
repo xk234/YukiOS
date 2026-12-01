@@ -63,7 +63,7 @@ export const APP_MANIFESTS = [
     description:
       "System information including version, capabilities, credits, and privacy policy.",
   },
-    {
+      {
     serviceKey: "xkcornerApp",
     enhanced: true,
     type: "system",
