@@ -23,15 +23,15 @@
 }
 
 .start-menu {
-  position: fixed;
+  position: fixed !important;
   z-index: 10001;
   animation: startMenuIn 250ms cubic-bezier(0.22, 1, 0.36, 1) both;
   will-change: transform, opacity;
 
-  /* sit just above the bottom taskbar */
+  /* Default: bottom taskbar. JS positionStartMenu() refines with real taskbar box. */
   bottom: var(--taskbar-padding-bottom, var(--taskbar-h, 48px));
   left: var(--taskbar-padding-left, 0px);
-  top: auto;
+  top: auto !important;
   right: auto;
 
   width: 650px;
@@ -51,24 +51,27 @@
 /* when taskbar is on top */
 .desktop.taskbar-top .start-menu,
 html:has(#taskbar.position-top) .start-menu {
-  top: var(--taskbar-padding-top, var(--taskbar-h, 48px));
-  bottom: auto;
+  top: var(--taskbar-padding-top, var(--taskbar-h, 48px)) !important;
+  bottom: auto !important;
   border-radius: 0 0 var(--r-lg) var(--r-lg);
   box-shadow: 5px 5px 15px #00000080;
 }
 
-/* left / right taskbar – still open from bottom-left of content */
+/* left / right taskbar – open from bottom of content */
 .desktop.taskbar-left .start-menu,
 html:has(#taskbar.position-left) .start-menu {
   left: var(--taskbar-padding-left, 4.8em);
   bottom: 0;
+  top: auto !important;
 }
 
 .desktop.taskbar-right .start-menu,
 html:has(#taskbar.position-right) .start-menu {
   left: 0;
   bottom: 0;
+  top: auto !important;
 }
+
 
 @keyframes searchFadeIn {
   from {
