@@ -273,40 +273,57 @@ function currentWisp() {
   return wispPool[wispIndex % wispPool.length];
 }
 
-let bareMuxConnection = null;
 let connectedWisp = null;
 let transportSetupQueue = Promise.resolve();
 
+async function requestPageTransport(wisp) {
+  const windows = await self.clients.matchAll({
+    type: "window",
+    includeUncontrolled: true,
+  });
+  const page = windows.find((client) => {
+    try {
+      return new URL(client.url).pathname.startsWith(basePath);
+    } catch {
+      return false;
+    }
+  });
+  if (!page) {
+    throw new Error("No active Penguin page is available to configure BareMux. Open /sjx/ and retry.");
+  }
+
+  const channel = new MessageChannel();
+  await new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => {
+      channel.port1.close();
+      reject(new Error("The Penguin page did not acknowledge the Wisp transport request."));
+    }, 18000);
+    channel.port1.onmessage = ({ data }) => {
+      clearTimeout(timeout);
+      channel.port1.close();
+      if (data?.ok) resolve();
+      else reject(new Error(data?.error || "The Penguin page rejected the Wisp transport."));
+    };
+    try {
+      page.postMessage({ type: "penguin:set-wisp-transport", wisp }, [channel.port2]);
+    } catch (error) {
+      clearTimeout(timeout);
+      channel.port1.close();
+      reject(error);
+    }
+  });
+}
+
 async function connectWisp(wisp) {
   const setup = transportSetupQueue.then(async () => {
-    if (!bareMuxConnection) {
-      bareMuxConnection = new BareMux.BareMuxConnection(basePath + "bareworker.js");
-    }
     if (connectedWisp === wisp && scramjet.client) return;
 
-    let timeout;
-    try {
-      await Promise.race([
-        bareMuxConnection.setTransport(
-          "https://cdn.jsdelivr.net/npm/@mercuryworkshop/epoxy-transport@2.1.28/dist/index.mjs",
-          [{ wisp }],
-        ),
-        new Promise((_, reject) => {
-          timeout = setTimeout(
-            () => reject(new Error("BareMux transport setup timed out after 15 seconds.")),
-            15000,
-          );
-        }),
-      ]);
-      connectedWisp = wisp;
-      scramjet.client = new BareMux.BareClient();
-    } catch (error) {
-      bareMuxConnection = null;
-      connectedWisp = null;
-      throw error;
-    } finally {
-      if (timeout) clearTimeout(timeout);
-    }
+    // SharedWorker is not exposed in ServiceWorkerGlobalScope. Ask the
+    // controlled /sjx/ document to install the transport through its
+    // page-side BareMuxConnection, then create the worker-side BareClient.
+    await requestPageTransport(wisp);
+    connectedWisp = wisp;
+    scramjet.client = new BareMux.BareClient();
   });
   transportSetupQueue = setup.catch(() => {});
   return setup;
@@ -363,6 +380,8 @@ self.addEventListener("message", async ({ data }) => {
     wispPool = dedupeWispUrls([data.wispurl, ...urls, ...DEFAULT_WISPS]);
     wispIndex = 0;
     wispConfig.wispurl = data.wispurl;
+    connectedWisp = null;
+    scramjet.client = null;
     if (resolveConfigReady) {
       resolveConfigReady();
       resolveConfigReady = null;
