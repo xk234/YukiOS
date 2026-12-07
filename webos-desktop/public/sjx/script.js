@@ -1,5 +1,8 @@
-const DEFAULT_WISP = "wss://anura.pro/";
 const REEYUKI_WISP = "wss://hurt-agata-liventcord-api-7072e9a6.koyeb.app/";
+// Match YukiOS's configured default. Anura's endpoint is not reachable on
+// some school networks and must not be the implicit first choice.
+const DEFAULT_WISP = REEYUKI_WISP;
+const LEGACY_DEFAULT_WISPS = new Set(["wss://anura.pro/"]);
 const WISP_SERVERS = [
   { name: "Anura's Wisp", url: "wss://anura.pro/" },
   { name: "Reeyuki Wisp", url: "wss://hurt-agata-liventcord-api-7072e9a6.koyeb.app/" },
@@ -27,7 +30,10 @@ const urlParams = new URLSearchParams(window.location.search);
 const wispParam = urlParams.get("wisp");
 const wispUrl = wispParam || DEFAULT_WISP;
 
-if (!localStorage.getItem("proxServer")) {
+const savedWisp = localStorage.getItem("proxServer");
+if (!savedWisp || LEGACY_DEFAULT_WISPS.has(savedWisp)) {
+  // Upgrade the old implicit Anura default to YukiOS's Reeyuki default.
+  // Explicit ?wisp= choices still take precedence.
   localStorage.setItem("proxServer", wispUrl);
 } else if (wispParam) {
   localStorage.setItem("proxServer", wispUrl);
@@ -382,6 +388,33 @@ function setNekoEnabled(enabled) {
   else stopNekoPet();
 }
 
+async function getYukiOSPreferredWisp() {
+  if (wispParam) return wispParam;
+  try {
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open("$scramjet");
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error || new Error("Could not open Scramjet settings."));
+    });
+    if (!db.objectStoreNames.contains("penguinConfig")) {
+      db.close();
+      throw new Error("YukiOS Wisp settings are not available yet.");
+    }
+    const saved = await new Promise((resolve, reject) => {
+      const transaction = db.transaction("penguinConfig", "readonly");
+      const request = transaction.objectStore("penguinConfig").get("wisp");
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error || new Error("Could not read YukiOS Wisp settings."));
+    });
+    db.close();
+    const preferred = String(saved?.wispurl || "");
+    if (/^wss?:\/\//i.test(preferred)) return preferred;
+  } catch (error) {
+    console.warn("[Wisp] Could not read YukiOS's saved Wisp selection:", error);
+  }
+  return localStorage.getItem("proxServer") || DEFAULT_WISP;
+}
+
 document.addEventListener("DOMContentLoaded", async function () {
   const root = document.getElementById("app");
   const withTimeout = (promise, label, ms = 20000) =>
@@ -538,7 +571,8 @@ document.addEventListener("DOMContentLoaded", async function () {
         }
       }
 
-      const currentWisp = localStorage.getItem("proxServer") || DEFAULT_WISP;
+      const currentWisp = await getYukiOSPreferredWisp();
+      localStorage.setItem("proxServer", currentWisp);
       reg.update();
 
       // The page-side port provider is already registered; the service
