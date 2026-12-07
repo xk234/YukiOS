@@ -1,5 +1,8 @@
-const DEFAULT_WISP = "wss://anura.pro/";
 const REEYUKI_WISP = "wss://hurt-agata-liventcord-api-7072e9a6.koyeb.app/";
+// Match YukiOS's configured default. Anura's endpoint is not reachable on
+// some school networks and must not be the implicit first choice.
+const DEFAULT_WISP = REEYUKI_WISP;
+const LEGACY_DEFAULT_WISPS = new Set(["wss://anura.pro/"]);
 const WISP_SERVERS = [
   { name: "Anura's Wisp", url: "wss://anura.pro/" },
   { name: "Reeyuki Wisp", url: "wss://hurt-agata-liventcord-api-7072e9a6.koyeb.app/" },
@@ -27,7 +30,10 @@ const urlParams = new URLSearchParams(window.location.search);
 const wispParam = urlParams.get("wisp");
 const wispUrl = wispParam || DEFAULT_WISP;
 
-if (!localStorage.getItem("proxServer")) {
+const savedWisp = localStorage.getItem("proxServer");
+if (!savedWisp || LEGACY_DEFAULT_WISPS.has(savedWisp)) {
+  // Upgrade the old implicit Anura default to YukiOS's Reeyuki default.
+  // Explicit ?wisp= choices still take precedence.
   localStorage.setItem("proxServer", wispUrl);
 } else if (wispParam) {
   localStorage.setItem("proxServer", wispUrl);
