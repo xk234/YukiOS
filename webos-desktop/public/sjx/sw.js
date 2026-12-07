@@ -11,21 +11,155 @@ self.$scramjet = {
 
 importScripts(basePath + "scramjet.all.js");
 importScripts(
-  "https://cdn.jsdelivr.net/npm/@mercuryworkshop/bare-mux/dist/index.js",
+  "https://cdn.jsdelivr.net/npm/@mercuryworkshop/bare-mux@2.1.9/dist/index.js",
 );
 
 const { ScramjetServiceWorker } = $scramjetLoadWorker();
-const scramjet = new ScramjetServiceWorker({ prefix: basePath });
 
-// Scramjet's built-in loadConfig message handler updates this.config, but
-// does not rebuild its module-level codec functions. If the worker loaded an
-// older config before the page broadcasts a new codec, those functions stay
-// stale even though this.config looks current. Force the next fetch to reload
-// the persisted config through Scramjet's loadConfig() path, which also
-// reinitializes the codec functions used by URL decoding.
-self.addEventListener("message", ({ data }) => {
+// Scramjet's service-worker constructor opens "$scramjet" immediately and
+// reads its "cookies" store. Its loadConfig() path also reads "config".
+// Create the complete schema BEFORE constructing it; otherwise the worker
+// can win the first-open race and create an empty version-1 database.
+const SCRAMJET_DB_NAME = "$scramjet";
+const SCRAMJET_DB_VERSION = 1;
+const SCRAMJET_DB_STORES = [
+  "config",
+  "cookies",
+  "redirectTrackers",
+  "referrerPolicies",
+  "publicSuffixList",
+  "penguinConfig",
+];
+
+function idbRequest(request) {
+  return new Promise((resolve, reject) => {
+    request.onsuccess = () => resolve(request.result);
+    request.onerror = () => reject(request.error || new Error("IndexedDB request failed."));
+  });
+}
+
+function openScramjetDatabase() {
+  // Omitting the version lets us inspect older/higher-version databases too.
+  // Scramjet itself opens exactly version 1, so anything else must be migrated.
+  const request = indexedDB.open(SCRAMJET_DB_NAME);
+  request.onupgradeneeded = () => {
+    const db = request.result;
+    for (const name of SCRAMJET_DB_STORES) {
+      if (!db.objectStoreNames.contains(name)) db.createObjectStore(name);
+    }
+  };
+  return idbRequest(request);
+}
+
+async function readStoreRecords(db, name) {
+  const transaction = db.transaction(name, "readonly");
+  const store = transaction.objectStore(name);
+  const [keys, values] = await Promise.all([
+    idbRequest(store.getAllKeys()),
+    idbRequest(store.getAll()),
+  ]);
+  return keys.map((key, index) => ({ key, value: values[index] }));
+}
+
+async function ensureScramjetDatabaseSchema() {
+  let db = await openScramjetDatabase();
+  const missing = SCRAMJET_DB_STORES.filter((name) => !db.objectStoreNames.contains(name));
+  if (db.version === SCRAMJET_DB_VERSION && !missing.length) {
+    db.close();
+    return;
+  }
+
+  // A previous worker may have created version 1 without onupgradeneeded
+  // stores. Version 1 cannot be upgraded in place, so preserve any existing
+  // Scramjet records, recreate only Scramjet's own database, then restore them.
+  const backup = {};
+  for (const name of Array.from(db.objectStoreNames)) {
+    try {
+      backup[name] = await readStoreRecords(db, name);
+    } catch (error) {
+      console.warn("[Scramjet SW] Could not preserve store during schema repair:", name, error);
+    }
+  }
+  db.close();
+
+  await new Promise((resolve, reject) => {
+    const request = indexedDB.deleteDatabase(SCRAMJET_DB_NAME);
+    let blockedTimer;
+    request.onsuccess = () => {
+      if (blockedTimer) clearTimeout(blockedTimer);
+      resolve();
+    };
+    request.onerror = () => {
+      if (blockedTimer) clearTimeout(blockedTimer);
+      reject(request.error || new Error("Could not repair the Scramjet database."));
+    };
+    request.onblocked = () => {
+      console.warn("[Scramjet SW] Waiting for an older Scramjet database connection to close.");
+      blockedTimer = setTimeout(
+        () => reject(new Error("The Scramjet database is still open in another tab. Close other PenguinProxy tabs and reload.")),
+        8000,
+      );
+    };
+  });
+
+  db = await openScramjetDatabase();
+  for (const [name, records] of Object.entries(backup)) {
+    if (!db.objectStoreNames.contains(name) || !records.length) continue;
+    const transaction = db.transaction(name, "readwrite");
+    const store = transaction.objectStore(name);
+    for (const record of records) {
+      try { store.put(record.value, record.key); } catch (error) {
+        console.warn("[Scramjet SW] Could not restore a Scramjet record:", name, error);
+      }
+    }
+    await new Promise((resolve, reject) => {
+      transaction.oncomplete = resolve;
+      transaction.onerror = () => reject(transaction.error);
+      transaction.onabort = () => reject(transaction.error || new Error("Scramjet database restore aborted."));
+    });
+  }
+  db.close();
+  console.info("[Scramjet SW] Repaired the Scramjet IndexedDB schema.");
+}
+
+let scramjet;
+const scramjetReady = ensureScramjetDatabaseSchema().then(() => {
+  scramjet = new ScramjetServiceWorker({ prefix: basePath });
+  // The Scramjet bundle creates a default BareMux client before the page has
+  // selected a transport. Let the configured connection below supply it.
+  scramjet.client = null;
+  attachScramjetRequestHandler(scramjet);
+  return scramjet;
+});
+
+// Wait for the page controller to persist config in IndexedDB. This check
+// survives service-worker restarts; a one-time postMessage alone does not.
+async function waitForScramjetConfigRecord(timeoutMs = 20000) {
+  const db = await openScramjetDatabase();
+  const deadline = Date.now() + timeoutMs;
+  try {
+    while (Date.now() < deadline) {
+      const transaction = db.transaction("config", "readonly");
+      const config = await idbRequest(transaction.objectStore("config").get("config"));
+      if (config) return config;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+  } finally {
+    db.close();
+  }
+  throw new Error("The browser page did not persist Scramjet config. Reload PenguinProxy and check that its scripts are not blocked.");
+}
+
+// The controller's loadConfig message forces a reload from the persisted
+// record so the service worker's module-level URL codec is refreshed.
+self.addEventListener("message", async ({ data }) => {
   if (data?.scramjet$type === "loadConfig") {
-    scramjet.config = null;
+    try {
+      const worker = await scramjetReady;
+      worker.config = null;
+    } catch (error) {
+      console.error("[Scramjet SW] Initialization failed:", error);
+    }
   }
 });
 
@@ -45,62 +179,56 @@ self.addEventListener("install", (event) => {
   event.waitUntil(self.skipWaiting());
 });
 
-self.addEventListener("activate", (e) =>
-  e.waitUntil(
-    (async () => {
-      try {
-        await self.clients.claim();
-      } catch {}
-    })(),
-  ),
-);
+self.addEventListener("activate", (event) => {
+  event.waitUntil((async () => {
+    await self.clients.claim();
+    try {
+      await scramjetReady;
+    } catch (error) {
+      console.error("[Scramjet SW] Database initialization failed:", error);
+    }
+  })());
+});
 
 const STATIC_BACKEND_FILES = new Set(["","index.html","script.js","style.css","themes.css","bareworker.js","sw.js","scramjet.all.js","scramjet.sync.js","scramjet.wasm.wasm","logo.webp","shittify.webp","NT.html","games.html"]);
 function isStaticBackendAsset(requestUrl) {
   if (requestUrl.origin !== self.location.origin || !requestUrl.pathname.startsWith(basePath)) return false;
   const relative = requestUrl.pathname.slice(basePath.length);
-  return STATIC_BACKEND_FILES.has(relative) || relative.startsWith("wallpapers/");
+  // Encoded HTTP(S) targets belong to Scramjet even when their destination
+  // path ends in a static-looking extension. URL-shuffled targets use the
+  // base64url alphabet and therefore do not match the extension test.
+  if (/^https?%3a/i.test(relative)) return false;
+  return (
+    STATIC_BACKEND_FILES.has(relative) ||
+    relative.startsWith("wallpapers/") ||
+    /\.(?:html?|js|mjs|css|wasm|json|ico|png|jpe?g|gif|webp|svg|woff2?|ttf|eot|webmanifest)$/i.test(relative)
+  );
 }
 
 self.addEventListener("fetch", (event) => {
-  if (isStaticBackendAsset(new URL(event.request.url))) { event.respondWith(fetch(event.request)); return; }
-  event.respondWith(
-    (async () => {
-      try {
-        await scramjet.loadConfig();
-      } catch (error) {
-        console.error("[Scramjet SW] Could not load config:", error);
-        return new Response("PenguinProxy could not initialize Scramjet: " + (error?.message || error), {
-          status: 503,
-          headers: { "Content-Type": "text/plain; charset=utf-8" },
-        });
-      }
+  if (isStaticBackendAsset(new URL(event.request.url))) {
+    event.respondWith(fetch(event.request));
+    return;
+  }
 
-      if (scramjet.route(event)) {
-        try {
-          // Await this promise inside the try block so proxy failures are
-          // caught here instead of escaping as unhandled fetch rejections.
-          return await scramjet.fetch(event);
-        } catch (error) {
-          console.error("[Scramjet SW] Proxied request failed:", error);
-          return new Response("PenguinProxy request failed: " + (error?.message || error), {
-            status: 502,
-            headers: { "Content-Type": "text/plain; charset=utf-8" },
-          });
-        }
-      }
+  event.respondWith((async () => {
+    try {
+      const worker = await scramjetReady;
+      await waitForScramjetConfigRecord();
+      await worker.loadConfig();
 
-      try {
-        return await fetch(event.request);
-      } catch (error) {
-        console.error("[Scramjet SW] Direct request failed:", error);
-        return new Response("Network request failed: " + (error?.message || error), {
-          status: 503,
-          headers: { "Content-Type": "text/plain; charset=utf-8" },
-        });
+      if (worker.route(event)) {
+        return await worker.fetch(event);
       }
-    })(),
-  );
+      return await fetch(event.request);
+    } catch (error) {
+      console.error("[Scramjet SW] Request initialization/fetch failed:", error);
+      return new Response("PenguinProxy could not initialize this request: " + (error?.message || error), {
+        status: 503,
+        headers: { "Content-Type": "text/plain; charset=utf-8" },
+      });
+    }
+  })());
 });
 
 let wispConfig = {};
@@ -145,43 +273,110 @@ function currentWisp() {
   return wispPool[wispIndex % wispPool.length];
 }
 
+let bareMuxConnection = null;
+let connectedWisp = null;
+let transportSetupQueue = Promise.resolve();
+
 async function connectWisp(wisp) {
-  const connection = new BareMux.BareMuxConnection(basePath + "bareworker.js");
-  await connection.setTransport(
-    "https://cdn.jsdelivr.net/npm/@mercuryworkshop/epoxy-transport@2.1.28/dist/index.mjs",
-    [{ wisp }],
-  );
-scramjet.client = new BareMux.BareClient();
-  return connection;
+  const setup = transportSetupQueue.then(async () => {
+    if (!bareMuxConnection) {
+      bareMuxConnection = new BareMux.BareMuxConnection(basePath + "bareworker.js");
+    }
+    if (connectedWisp === wisp && scramjet.client) return;
+
+    let timeout;
+    try {
+      await Promise.race([
+        bareMuxConnection.setTransport(
+          "https://cdn.jsdelivr.net/npm/@mercuryworkshop/epoxy-transport@2.1.28/dist/index.mjs",
+          [{ wisp }],
+        ),
+        new Promise((_, reject) => {
+          timeout = setTimeout(
+            () => reject(new Error("BareMux transport setup timed out after 15 seconds.")),
+            15000,
+          );
+        }),
+      ]);
+      connectedWisp = wisp;
+      scramjet.client = new BareMux.BareClient();
+    } catch (error) {
+      bareMuxConnection = null;
+      connectedWisp = null;
+      throw error;
+    } finally {
+      if (timeout) clearTimeout(timeout);
+    }
+  });
+  transportSetupQueue = setup.catch(() => {});
+  return setup;
 }
 
-self.addEventListener("message", ({ data }) => {
-  if (data.type === "config" && data.wispurl) {
+async function savePersistedWispConfig(wispurl, urls) {
+  const db = await openScramjetDatabase();
+  try {
+    const transaction = db.transaction("penguinConfig", "readwrite");
+    transaction.objectStore("penguinConfig").put({ wispurl, wispurls: urls }, "wisp");
+    await new Promise((resolve, reject) => {
+      transaction.oncomplete = resolve;
+      transaction.onerror = () => reject(transaction.error);
+      transaction.onabort = () => reject(transaction.error || new Error("Wisp config save aborted."));
+    });
+  } finally {
+    db.close();
+  }
+}
+
+async function loadPersistedWispConfig() {
+  const db = await openScramjetDatabase();
+  let saved;
+  try {
+    const transaction = db.transaction("penguinConfig", "readonly");
+    saved = await idbRequest(transaction.objectStore("penguinConfig").get("wisp"));
+  } finally {
+    db.close();
+  }
+
+  // A live config message may have arrived while this IndexedDB read was
+  // in flight. Never let an older persisted value overwrite that newer choice.
+  if (wispPool.length) return;
+  const urls = Array.isArray(saved?.wispurls) ? saved.wispurls : [];
+  const preferred = saved?.wispurl || urls[0] || DEFAULT_WISPS[0];
+  wispPool = dedupeWispUrls([preferred, ...urls, ...DEFAULT_WISPS]);
+  wispIndex = 0;
+  wispConfig.wispurl = preferred;
+  if (resolveConfigReady) {
+    resolveConfigReady();
+    resolveConfigReady = null;
+  }
+}
+
+self.addEventListener("message", async ({ data }) => {
+  if (data?.type !== "config" || !data.wispurl) return;
+  try {
+    await scramjetReady;
     const urls =
       Array.isArray(data.wispurls) && data.wispurls.length
         ? data.wispurls
         : [data.wispurl];
-    wispPool = dedupeWispUrls([...urls, ...DEFAULT_WISPS]);
+    await savePersistedWispConfig(data.wispurl, urls);
+    wispPool = dedupeWispUrls([data.wispurl, ...urls, ...DEFAULT_WISPS]);
     wispIndex = 0;
     wispConfig.wispurl = data.wispurl;
     if (resolveConfigReady) {
       resolveConfigReady();
       resolveConfigReady = null;
     }
+    try { data.port?.postMessage({ ok: true, wispurl: data.wispurl }); } catch {}
+  } catch (error) {
+    console.error("[Scramjet SW] Could not save Wisp config:", error);
+    try { data.port?.postMessage({ ok: false, error: error?.message || String(error) }); } catch {}
   }
 });
 
-setTimeout(() => {
-  if (!wispPool.length && resolveConfigReady) {
-    wispPool = dedupeWispUrls(DEFAULT_WISPS);
-    wispConfig.wispurl = wispPool[0];
-    resolveConfigReady();
-    resolveConfigReady = null;
-  }
-}, 1000);
-
-scramjet.addEventListener("request", async (e) => {
-  e.response = (async () => {
+function attachScramjetRequestHandler(scramjet) {
+  scramjet.addEventListener("request", async (e) => {
+    e.response = (async () => {
     const cacheable = isAppHtmlRequest(e.url, e.method);
     if (cacheable) {
       const cached = await appCacheMatch(e.url);
@@ -191,18 +386,17 @@ scramjet.addEventListener("request", async (e) => {
       }
     }
 
-    if (!scramjet.client) {
-      await configReadyPromise;
-      const wisp = currentWisp();
-      if (!wisp) return new Response("WISP URL missing", { status: 500 });
-      await connectWisp(wisp);
-    }
-
+    if (!wispPool.length) await loadPersistedWispConfig();
+    await configReadyPromise;
     const MAX_RETRIES = Math.max(wispPool.length, 1);
-    let lastErr;
+    let lastErr = new Error("No Wisp servers are configured.");
 
-    for (let i = 0; i <= MAX_RETRIES; i++) {
+    for (let i = 0; i < MAX_RETRIES; i++) {
       try {
+        const wisp = currentWisp();
+        if (!wisp) throw new Error("WISP URL missing");
+        if (!scramjet.client || connectedWisp !== wisp) await connectWisp(wisp);
+
         const response = await scramjet.client.fetch(e.url, {
           method: e.method,
           body: e.body,
@@ -229,15 +423,18 @@ scramjet.addEventListener("request", async (e) => {
           errMsg.includes("eof") ||
           errMsg.includes("handshake") ||
           errMsg.includes("reset") ||
-          errMsg.includes("network");
-        if (!isRetryable || i === MAX_RETRIES || e.method !== "GET") break;
-        wispIndex++;
-        if (wispPool.length > 1) {
-          try {
-            await connectWisp(currentWisp());
-          } catch (e) {}
-        }
-        await new Promise((r) => setTimeout(r, 500 * (i + 1)));
+          errMsg.includes("network") ||
+          errMsg.includes("failed to fetch") ||
+          errMsg.includes("websocket") ||
+          errMsg.includes("timeout") ||
+          errMsg.includes("messageport") ||
+          errMsg.includes("sharedworker") ||
+          errMsg.includes("baremux") ||
+          errMsg.includes("bare-mux");
+        if (!isRetryable || i === MAX_RETRIES - 1 || e.method !== "GET") break;
+        wispIndex = (wispIndex + 1) % Math.max(wispPool.length, 1);
+        connectedWisp = null;
+        await new Promise((r) => setTimeout(r, 400 * (i + 1)));
       }
     }
 
@@ -246,11 +443,13 @@ scramjet.addEventListener("request", async (e) => {
       if (stale) return stale;
     }
 
-    return new Response("Scramjet Fetch Error: " + lastErr.message, {
+    return new Response("Scramjet Fetch Error: " + (lastErr?.message || lastErr), {
       status: 502,
+      headers: { "Content-Type": "text/plain; charset=utf-8" },
     });
-  })();
-});
+    })();
+  });
+}
 
 const APP_HTML_CACHE = "penguin-sjx-app-html";
 const APP_HTML_TTL = 10 * 60 * 1000;

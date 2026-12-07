@@ -21,6 +21,8 @@ const WISP_SERVERS = [
   { name: "GUST FreeWisp legacy", url: "wss://freewisp.org/" },
 ];
 
+const BareMuxApi = window.BareMux;
+
 const urlParams = new URLSearchParams(window.location.search);
 const wispParam = urlParams.get("wisp");
 const wispUrl = wispParam || DEFAULT_WISP;
@@ -31,14 +33,8 @@ if (!localStorage.getItem("proxServer")) {
   localStorage.setItem("proxServer", wispUrl);
 }
 
-if (typeof BareMux === "undefined") {
-  BareMux = {
-    BareMuxConnection: class {
-      constructor() {}
-      setTransport() {}
-    },
-  };
-}
+// Do not silently substitute a no-op transport. Startup reports a clear
+// error if the pinned BareMux script was blocked or failed to load.
 
 const URL_SHUFFLE_ENABLED_KEY = "scramjet_url_shuffling";
 const URL_SHUFFLE_ALPHABET_KEY = "scramjet_url_shuffle_alphabet";
@@ -110,43 +106,44 @@ let snowInstance = null;
 
 let appBasePath = "";
 let bareMuxConnection = null;
-let configuredWisp = null;
-let transportSetupQueue = Promise.resolve();
 
+// The page owns the SharedWorker endpoint; the service worker is the single
+// authority that installs/changes the Epoxy transport. This avoids two
+// independent BareMuxConnection instances racing to replace one another.
 async function setWispTransport(wisp) {
   if (!bareMuxConnection) {
-    throw new Error("The proxy connection is not ready yet. Please try again.");
+    throw new Error("BareMux has not finished initializing.");
+  }
+  const controller = navigator.serviceWorker.controller;
+  if (!controller) {
+    throw new Error("The Scramjet service worker does not control this page yet.");
   }
 
-  // Serialize transport changes and avoid rebuilding the same transport on
-  // every navigation. BareMux owns one shared transport for all tabs.
-  const setup = transportSetupQueue.then(async () => {
-    if (configuredWisp === wisp) return;
+  const channel = new MessageChannel();
+  await new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => {
+      channel.port1.close();
+      reject(new Error("The service worker did not acknowledge the Wisp configuration."));
+    }, 8000);
 
-    let timeoutId;
+    channel.port1.onmessage = ({ data }) => {
+      clearTimeout(timeout);
+      channel.port1.close();
+      if (data?.ok) resolve();
+      else reject(new Error(data?.error || "The Wisp configuration was rejected."));
+    };
+
     try {
-      await Promise.race([
-        bareMuxConnection.setTransport(
-          "https://cdn.jsdelivr.net/npm/@mercuryworkshop/epoxy-transport@2.1.28/dist/index.mjs",
-          [{ wisp }],
-        ),
-        new Promise((_, reject) => {
-          timeoutId = setTimeout(
-            () => reject(new Error("BareMux transport setup timed out.")),
-            30000,
-          );
-        }),
-      ]);
-      configuredWisp = wisp;
-    } finally {
-      if (timeoutId) clearTimeout(timeoutId);
+      controller.postMessage(
+        { type: "config", wispurl: wisp, wispurls: getWispUrls(wisp), port: channel.port2 },
+        [channel.port2],
+      );
+    } catch (error) {
+      clearTimeout(timeout);
+      channel.port1.close();
+      reject(error);
     }
   });
-
-  // Keep the queue usable after a failed setup while still returning the
-  // original rejection to the caller.
-  transportSetupQueue = setup.catch(() => {});
-  return setup;
 }
 
 const APP_WISP_URLS = WISP_SERVERS.map((server) => server.url);
@@ -369,6 +366,14 @@ document.addEventListener("DOMContentLoaded", async function () {
     if (!basePath.endsWith("/")) basePath += "/";
     appBasePath = basePath;
 
+    if (!BareMuxApi || typeof BareMuxApi.BareMuxConnection !== "function") {
+      throw new Error("BareMux failed to load. Check that the pinned BareMux script is reachable and not blocked.");
+    }
+
+    // Register the page-side SharedWorker port provider before the service
+    // worker constructs Scramjet's client and starts requesting that port.
+    bareMuxConnection = new BareMuxApi.BareMuxConnection(basePath + "bareworker.js");
+
     if (typeof window.$scramjetLoadController !== "function") {
       throw new Error("Scramjet failed to load. Check that scramjet.all.js is reachable.");
     }
@@ -391,18 +396,13 @@ document.addEventListener("DOMContentLoaded", async function () {
       throw new Error("The URL-shuffle codec failed its startup round-trip check.");
     }
 
-    scramjet = new ScramjetController({
-      prefix: basePath,
-      files: {
-        wasm: basePath + "scramjet.wasm.wasm",
-        all: basePath + "scramjet.all.js",
-        sync: basePath + "scramjet.sync.js",
-      },
-      codec: scramjetUrlCodec,
-    });
+    if (!("serviceWorker" in navigator)) {
+      throw new Error("PenguinProxy requires service-worker support to initialize Scramjet.");
+    }
 
-    await withTimeout(scramjet.init(), "Scramjet initialization");
-
+    // Register and activate the worker before opening Scramjet's IndexedDB.
+    // The worker creates/repairs the complete schema during activation, so
+    // the page controller can never win the first-open race with an empty DB.
     if ("serviceWorker" in navigator) {
       const reg = await withTimeout(
         navigator.serviceWorker.register(basePath + "sw.js", {
@@ -411,34 +411,74 @@ document.addEventListener("DOMContentLoaded", async function () {
         }),
         "Service worker registration",
       );
+      // Trigger an update check now, then wait below for any newly installed
+      // worker to activate before sending it Scramjet's config.
+      try {
+        await withTimeout(reg.update(), "Service worker update check", 10000);
+      } catch (updateError) {
+        console.warn("[Scramjet SW] Update check failed; using the active registration:", updateError);
+      }
       await withTimeout(navigator.serviceWorker.ready, "Service worker activation");
 
-      // "ready" means an active registration exists, but does not guarantee
-      // this document is already controlled. Scramjet's modifyConfig only
-      // broadcasts to navigator.serviceWorker.controller, so wait for control
-      // before synchronizing the codec used by the proxy URL decoder.
+      // Wait for an installing update to activate, then wait until that exact
+      // active worker controls this document. Returning an existing controller
+      // too early can send Scramjet's config to the previous worker version.
       const waitForServiceWorkerController = async () => {
-        if (navigator.serviceWorker.controller) return navigator.serviceWorker.controller;
+        const installingWorker = reg.installing || reg.waiting;
+        if (installingWorker) {
+          await new Promise((resolve, reject) => {
+            const onStateChange = () => {
+              if (installingWorker.state === "activated" || installingWorker.state === "redundant") {
+                installingWorker.removeEventListener("statechange", onStateChange);
+                resolve();
+              }
+            };
+            installingWorker.addEventListener("statechange", onStateChange);
+            onStateChange();
+            setTimeout(() => {
+              installingWorker.removeEventListener("statechange", onStateChange);
+              if (installingWorker.state === "activated" || installingWorker.state === "redundant") resolve();
+              else reject(new Error("The updated Scramjet service worker did not activate."));
+            }, 10000);
+          });
+        }
+
+        const activeWorker = reg.active;
+        if (!activeWorker) throw new Error("No active Scramjet service worker is registered.");
+        if (navigator.serviceWorker.controller === activeWorker) return activeWorker;
+
         await new Promise((resolve, reject) => {
           const onChange = () => {
-            if (!navigator.serviceWorker.controller) return;
+            if (navigator.serviceWorker.controller !== activeWorker) return;
             navigator.serviceWorker.removeEventListener("controllerchange", onChange);
             resolve();
           };
           navigator.serviceWorker.addEventListener("controllerchange", onChange);
+          onChange();
           setTimeout(() => {
             navigator.serviceWorker.removeEventListener("controllerchange", onChange);
-            if (navigator.serviceWorker.controller) resolve();
-            else reject(new Error("The active service worker did not take control of this page."));
-          }, 8000);
+            if (navigator.serviceWorker.controller === activeWorker) resolve();
+            else reject(new Error("The active Scramjet service worker did not take control of this page."));
+          }, 10000);
         });
-        return navigator.serviceWorker.controller;
+        return activeWorker;
       };
       const controlledServiceWorker = await withTimeout(
         waitForServiceWorkerController(),
         "Service worker control",
         10000,
       );
+
+      scramjet = new ScramjetController({
+        prefix: basePath,
+        files: {
+          wasm: basePath + "scramjet.wasm.wasm",
+          all: basePath + "scramjet.all.js",
+          sync: basePath + "scramjet.sync.js",
+        },
+        codec: scramjetUrlCodec,
+      });
+      await withTimeout(scramjet.init(), "Scramjet initialization");
 
       if (typeof scramjet.modifyConfig === "function") {
         // Always synchronize the active codec, including the normal
@@ -453,30 +493,30 @@ document.addEventListener("DOMContentLoaded", async function () {
         } catch (codecSyncError) {
           console.error("[url-shuffle] Service worker codec sync failed:", codecSyncError);
           localStorage.setItem(URL_SHUFFLE_ENABLED_KEY, "false");
-          console.warn("[url-shuffle] Could not synchronize the URL codec; browser startup will continue.");
+          // Retry with the plain URL codec. If this also fails, startup must
+          // stop rather than run with a page/worker URL-decoder mismatch.
+          await withTimeout(
+            scramjet.modifyConfig({
+              codec: {
+                encode: "(value) => value ? encodeURIComponent(value) : value",
+                decode: "(value) => value ? decodeURIComponent(value) : value",
+              },
+            }),
+            "Scramjet fallback URL codec synchronization",
+          );
         }
       }
 
       const currentWisp = localStorage.getItem("proxServer") || DEFAULT_WISP;
-      const wispUrls = getWispUrls(currentWisp);
-      const sw = reg.active || navigator.serviceWorker.controller;
-
-      if (sw) sw.postMessage({ type: "config", wispurl: currentWisp, wispurls: wispUrls });
-      if (navigator.serviceWorker.controller && navigator.serviceWorker.controller !== sw) {
-        navigator.serviceWorker.controller.postMessage({
-          type: "config",
-          wispurl: currentWisp,
-          wispurls: wispUrls,
-        });
-      }
       reg.update();
 
-      bareMuxConnection = new BareMux.BareMuxConnection(basePath + "bareworker.js");
-      try {
-        await setWispTransport(currentWisp);
-      } catch (error) {
-        console.warn("[wisp] Default server is unavailable; browser UI will still start.", error);
-      }
+      // The page-side port provider is already registered; the service
+      // worker installs the Epoxy transport after receiving this config.
+      await withTimeout(
+        setWispTransport(currentWisp),
+        "Wisp configuration synchronization",
+        10000,
+      );
     }
 
     const savedTheme = localStorage.getItem("selectedTheme");
