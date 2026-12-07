@@ -478,15 +478,17 @@ function buildNavRow(suffix, initialUrl, fireAction, els) {
     attributes: { role: "menu" },
   });
   const backendOptions = [
-    { backend: "native", title: "Normal YukiOS Browser", detail: "Built-in browser backend" },
-    { backend: "scramjet", title: "Scramjet", detail: "Full proxy backend using /sjx/" },
-    { backend: "gust", title: "GUST", detail: "Browser backend integration coming later" },
+    { backend: "native", title: "Normal YukiOS Browser", detail: "Built-in YukiOS page loader" },
+    { backend: "scramjet", title: "Scramjet", detail: "Proxy this tab through the /sjx/ backend" },
+    { backend: "gust", title: "GUST", detail: "Open the full GUST browser in this tab" },
   ];
   backendOptions.forEach((option) => {
     const row = createElement("div", { className: "backend-option-row" });
     const pick = createElement("button", {
       className: "backend-option",
-      attributes: { type: "button", role: "menuitem" },
+      attributes: { type: "button", role: "menuitemradio", "aria-checked": "false" },
+    });
+    pick.dataset.backend = option.backend;
     });
     pick.appendChild(createElement("span", { className: "backend-option-title", text: option.title }));
     pick.appendChild(createElement("small", { className: "backend-option-detail", text: option.detail }));
@@ -1202,7 +1204,13 @@ export function buildBrowserView(rootContainer, opts = {}) {
     if (els.backendBtn) {
       els.backendBtn.dataset.backend = backend;
       els.backendBtn.title = "Backend for this tab: " + (labels[backend] || "Normal");
+      els.backendBtn.setAttribute("aria-label", "Backend: " + (labels[backend] || "Normal"));
     }
+    root.querySelectorAll(".backend-option").forEach((button) => {
+      const selected = button.dataset.backend === backend;
+      button.setAttribute("aria-checked", String(selected));
+      button.classList.toggle("selected", selected);
+    });
   }
   function forwardViewportKeys(viewport) {
     if (!viewport || viewport.dataset.keysForwarded === "1") return;
