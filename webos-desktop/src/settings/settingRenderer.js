@@ -654,6 +654,7 @@ export function renderGeneralBehaviorSettings(s) {
           <div class="settings-button-group">
             <button class="settings-btn ${s.performanceMode === "high" ? "active" : ""}" data-performance-val="high"><i class="fas fa-tachometer-alt"></i> Quality</button>
             <button class="settings-btn ${s.performanceMode === "balanced" ? "active" : ""}" data-performance-val="balanced"><i class="fas fa-balance-scale"></i> Balanced</button>
+            <button class="settings-btn ${s.performanceMode === "potato" ? "active" : ""}" data-performance-val="potato"><i class="fas fa-seedling"></i> Potato</button>
             <button class="settings-btn ${s.performanceMode === "performance" ? "active" : ""}" data-performance-val="performance"><i class="fas fa-bolt"></i> Performance</button>
           </div>
         </div>
