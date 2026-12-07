@@ -21,6 +21,8 @@ const WISP_SERVERS = [
   { name: "GUST FreeWisp legacy", url: "wss://freewisp.org/" },
 ];
 
+const BareMux = window.BareMux;
+
 const urlParams = new URLSearchParams(window.location.search);
 const wispParam = urlParams.get("wisp");
 const wispUrl = wispParam || DEFAULT_WISP;
@@ -31,14 +33,8 @@ if (!localStorage.getItem("proxServer")) {
   localStorage.setItem("proxServer", wispUrl);
 }
 
-if (typeof BareMux === "undefined") {
-  BareMux = {
-    BareMuxConnection: class {
-      constructor() {}
-      setTransport() {}
-    },
-  };
-}
+// Do not silently substitute a no-op transport. Startup reports a clear
+// error if the pinned BareMux script was blocked or failed to load.
 
 const URL_SHUFFLE_ENABLED_KEY = "scramjet_url_shuffling";
 const URL_SHUFFLE_ALPHABET_KEY = "scramjet_url_shuffle_alphabet";
@@ -110,43 +106,44 @@ let snowInstance = null;
 
 let appBasePath = "";
 let bareMuxConnection = null;
-let configuredWisp = null;
-let transportSetupQueue = Promise.resolve();
 
+// The page owns the SharedWorker endpoint; the service worker is the single
+// authority that installs/changes the Epoxy transport. This avoids two
+// independent BareMuxConnection instances racing to replace one another.
 async function setWispTransport(wisp) {
   if (!bareMuxConnection) {
-    throw new Error("The proxy connection is not ready yet. Please try again.");
+    throw new Error("BareMux has not finished initializing.");
+  }
+  const controller = navigator.serviceWorker.controller;
+  if (!controller) {
+    throw new Error("The Scramjet service worker does not control this page yet.");
   }
 
-  // Serialize transport changes and avoid rebuilding the same transport on
-  // every navigation. BareMux owns one shared transport for all tabs.
-  const setup = transportSetupQueue.then(async () => {
-    if (configuredWisp === wisp) return;
+  const channel = new MessageChannel();
+  await new Promise((resolve, reject) => {
+    const timeout = setTimeout(() => {
+      channel.port1.close();
+      reject(new Error("The service worker did not acknowledge the Wisp configuration."));
+    }, 8000);
 
-    let timeoutId;
+    channel.port1.onmessage = ({ data }) => {
+      clearTimeout(timeout);
+      channel.port1.close();
+      if (data?.ok) resolve();
+      else reject(new Error(data?.error || "The Wisp configuration was rejected."));
+    };
+
     try {
-      await Promise.race([
-        bareMuxConnection.setTransport(
-          "https://cdn.jsdelivr.net/npm/@mercuryworkshop/epoxy-transport@2.1.28/dist/index.mjs",
-          [{ wisp }],
-        ),
-        new Promise((_, reject) => {
-          timeoutId = setTimeout(
-            () => reject(new Error("BareMux transport setup timed out.")),
-            30000,
-          );
-        }),
-      ]);
-      configuredWisp = wisp;
-    } finally {
-      if (timeoutId) clearTimeout(timeoutId);
+      controller.postMessage(
+        { type: "config", wispurl: wisp, wispurls: getWispUrls(wisp), port: channel.port2 },
+        [channel.port2],
+      );
+    } catch (error) {
+      clearTimeout(timeout);
+      channel.port1.close();
+      reject(error);
     }
   });
-
-  // Keep the queue usable after a failed setup while still returning the
-  // original rejection to the caller.
-  transportSetupQueue = setup.catch(() => {});
-  return setup;
 }
 
 const APP_WISP_URLS = WISP_SERVERS.map((server) => server.url);
@@ -369,6 +366,10 @@ document.addEventListener("DOMContentLoaded", async function () {
     if (!basePath.endsWith("/")) basePath += "/";
     appBasePath = basePath;
 
+    if (!BareMux || typeof BareMux.BareMuxConnection !== "function") {
+      throw new Error("BareMux failed to load. Check that the pinned BareMux script is reachable and not blocked.");
+    }
+
     if (typeof window.$scramjetLoadController !== "function") {
       throw new Error("Scramjet failed to load. Check that scramjet.all.js is reachable.");
     }
@@ -458,25 +459,16 @@ document.addEventListener("DOMContentLoaded", async function () {
       }
 
       const currentWisp = localStorage.getItem("proxServer") || DEFAULT_WISP;
-      const wispUrls = getWispUrls(currentWisp);
-      const sw = reg.active || navigator.serviceWorker.controller;
-
-      if (sw) sw.postMessage({ type: "config", wispurl: currentWisp, wispurls: wispUrls });
-      if (navigator.serviceWorker.controller && navigator.serviceWorker.controller !== sw) {
-        navigator.serviceWorker.controller.postMessage({
-          type: "config",
-          wispurl: currentWisp,
-          wispurls: wispUrls,
-        });
-      }
       reg.update();
 
+      // This connection registers the page-side SharedWorker port provider.
+      // The service worker installs the Epoxy transport after receiving config.
       bareMuxConnection = new BareMux.BareMuxConnection(basePath + "bareworker.js");
-      try {
-        await setWispTransport(currentWisp);
-      } catch (error) {
-        console.warn("[wisp] Default server is unavailable; browser UI will still start.", error);
-      }
+      await withTimeout(
+        setWispTransport(currentWisp),
+        "Wisp configuration synchronization",
+        10000,
+      );
     }
 
     const savedTheme = localStorage.getItem("selectedTheme");
