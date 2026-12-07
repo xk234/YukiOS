@@ -370,6 +370,10 @@ document.addEventListener("DOMContentLoaded", async function () {
       throw new Error("BareMux failed to load. Check that the pinned BareMux script is reachable and not blocked.");
     }
 
+    // Register the page-side SharedWorker port provider before the service
+    // worker constructs Scramjet's client and starts requesting that port.
+    bareMuxConnection = new BareMuxApi.BareMuxConnection(basePath + "bareworker.js");
+
     if (typeof window.$scramjetLoadController !== "function") {
       throw new Error("Scramjet failed to load. Check that scramjet.all.js is reachable.");
     }
@@ -506,9 +510,8 @@ document.addEventListener("DOMContentLoaded", async function () {
       const currentWisp = localStorage.getItem("proxServer") || DEFAULT_WISP;
       reg.update();
 
-      // This connection registers the page-side SharedWorker port provider.
-      // The service worker installs the Epoxy transport after receiving config.
-      bareMuxConnection = new BareMuxApi.BareMuxConnection(basePath + "bareworker.js");
+      // The page-side port provider is already registered; the service
+      // worker installs the Epoxy transport after receiving this config.
       await withTimeout(
         setWispTransport(currentWisp),
         "Wisp configuration synchronization",
