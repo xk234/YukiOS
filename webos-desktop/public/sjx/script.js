@@ -414,26 +414,48 @@ document.addEventListener("DOMContentLoaded", async function () {
       );
       await withTimeout(navigator.serviceWorker.ready, "Service worker activation");
 
-      // "ready" means an active registration exists, but does not guarantee
-      // this document is already controlled. Scramjet's modifyConfig only
-      // broadcasts to navigator.serviceWorker.controller, so wait for control
-      // before synchronizing the codec used by the proxy URL decoder.
+      // Wait for an installing update to activate, then wait until that exact
+      // active worker controls this document. Returning an existing controller
+      // too early can send Scramjet's config to the previous worker version.
       const waitForServiceWorkerController = async () => {
-        if (navigator.serviceWorker.controller) return navigator.serviceWorker.controller;
+        const installingWorker = reg.installing || reg.waiting;
+        if (installingWorker) {
+          await new Promise((resolve, reject) => {
+            const onStateChange = () => {
+              if (installingWorker.state === "activated" || installingWorker.state === "redundant") {
+                installingWorker.removeEventListener("statechange", onStateChange);
+                resolve();
+              }
+            };
+            installingWorker.addEventListener("statechange", onStateChange);
+            onStateChange();
+            setTimeout(() => {
+              installingWorker.removeEventListener("statechange", onStateChange);
+              if (installingWorker.state === "activated" || installingWorker.state === "redundant") resolve();
+              else reject(new Error("The updated Scramjet service worker did not activate."));
+            }, 10000);
+          });
+        }
+
+        const activeWorker = reg.active;
+        if (!activeWorker) throw new Error("No active Scramjet service worker is registered.");
+        if (navigator.serviceWorker.controller === activeWorker) return activeWorker;
+
         await new Promise((resolve, reject) => {
           const onChange = () => {
-            if (!navigator.serviceWorker.controller) return;
+            if (navigator.serviceWorker.controller !== activeWorker) return;
             navigator.serviceWorker.removeEventListener("controllerchange", onChange);
             resolve();
           };
           navigator.serviceWorker.addEventListener("controllerchange", onChange);
+          onChange();
           setTimeout(() => {
             navigator.serviceWorker.removeEventListener("controllerchange", onChange);
-            if (navigator.serviceWorker.controller) resolve();
-            else reject(new Error("The active service worker did not take control of this page."));
-          }, 8000);
+            if (navigator.serviceWorker.controller === activeWorker) resolve();
+            else reject(new Error("The active Scramjet service worker did not take control of this page."));
+          }, 10000);
         });
-        return navigator.serviceWorker.controller;
+        return activeWorker;
       };
       const controlledServiceWorker = await withTimeout(
         waitForServiceWorkerController(),
