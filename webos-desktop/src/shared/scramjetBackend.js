@@ -4,35 +4,33 @@ import { getWispCandidates } from "./wispConfig.js";
 let registrationPromise = null;
 
 async function waitForRegistrationActive(registration, timeoutMs = 15000) {
-  if (registration.active) return registration.active;
   const worker = registration.installing || registration.waiting;
+  if (!worker && registration.active) return registration.active;
   if (!worker) throw new Error("The /sjx/ service worker has no installing, waiting, or active worker.");
 
   await new Promise((resolve, reject) => {
+    let timeoutId = null;
     const finish = () => {
-      if (worker.state === "activated") {
+      if (worker.state === "activated" && registration.active) {
         worker.removeEventListener("statechange", onState);
+        if (timeoutId !== null) clearTimeout(timeoutId);
         resolve();
       } else if (worker.state === "redundant") {
         worker.removeEventListener("statechange", onState);
+        if (timeoutId !== null) clearTimeout(timeoutId);
         reject(new Error("The /sjx/ service worker became redundant before activation."));
       }
     };
     const onState = () => finish();
     worker.addEventListener("statechange", onState);
     finish();
-    setTimeout(() => {
+    timeoutId = setTimeout(() => {
       worker.removeEventListener("statechange", onState);
       if (registration.active) resolve();
       else reject(new Error("Timed out waiting for the /sjx/ service worker to activate."));
     }, timeoutMs);
   });
 
-  if (!registration.active) {
-    // Some browsers update registration.active just after the worker's
-    // activated state event; yield once before reporting a real failure.
-    await Promise.resolve();
-  }
   if (!registration.active) throw new Error("The /sjx/ service worker activated without an active registration.");
   return registration.active;
 }
@@ -50,6 +48,13 @@ export async function ensureScramjetServiceWorker() {
     })().catch((error) => { registrationPromise = null; throw error; });
   }
   const registration = await registrationPromise;
+  // Explicitly check for a newer worker so an already-active stale /sjx/
+  // worker cannot silently keep serving the broken backend after deployment.
+  try {
+    await registration.update();
+  } catch (error) {
+    console.warn("[Scramjet] Service worker update check failed:", error);
+  }
   const active = await waitForRegistrationActive(registration);
   let candidates = [];
   try { candidates = getWispCandidates(os.storage.get(StorageKeys.wispServer)); } catch {}
