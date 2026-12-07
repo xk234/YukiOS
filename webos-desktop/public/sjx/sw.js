@@ -28,6 +28,7 @@ const SCRAMJET_DB_STORES = [
   "redirectTrackers",
   "referrerPolicies",
   "publicSuffixList",
+  "penguinConfig",
 ];
 
 function idbRequest(request) {
@@ -131,30 +132,31 @@ const scramjetReady = ensureScramjetDatabaseSchema().then(() => {
   return scramjet;
 });
 
-// Wait for the page's ScramjetController to create and persist its config.
-// Calling loadConfig before this message can create an empty database before
-// the page has initialized the schema/config.
-let resolveScramjetConfigReady;
-const scramjetConfigReady = new Promise((resolve, reject) => {
-  resolveScramjetConfigReady = resolve;
-  setTimeout(
-    () => reject(new Error("The browser page did not finish initializing Scramjet. Reload PenguinProxy and check that its scripts are not blocked.")),
-    20000,
-  );
-});
-scramjetConfigReady.catch(() => {});
+// Wait for the page controller to persist config in IndexedDB. This check
+// survives service-worker restarts; a one-time postMessage alone does not.
+async function waitForScramjetConfigRecord(timeoutMs = 20000) {
+  const db = await openScramjetDatabase();
+  const deadline = Date.now() + timeoutMs;
+  try {
+    while (Date.now() < deadline) {
+      const transaction = db.transaction("config", "readonly");
+      const config = await idbRequest(transaction.objectStore("config").get("config"));
+      if (config) return config;
+      await new Promise((resolve) => setTimeout(resolve, 100));
+    }
+  } finally {
+    db.close();
+  }
+  throw new Error("The browser page did not persist Scramjet config. Reload PenguinProxy and check that its scripts are not blocked.");
+}
 
-// The controller's loadConfig message also updates module-level codec
-// functions only when the service worker reloads the persisted config.
+// The controller's loadConfig message forces a reload from the persisted
+// record so the service worker's module-level URL codec is refreshed.
 self.addEventListener("message", async ({ data }) => {
   if (data?.scramjet$type === "loadConfig") {
     try {
       const worker = await scramjetReady;
       worker.config = null;
-      if (resolveScramjetConfigReady) {
-        resolveScramjetConfigReady();
-        resolveScramjetConfigReady = null;
-      }
     } catch (error) {
       console.error("[Scramjet SW] Initialization failed:", error);
     }
@@ -212,7 +214,7 @@ self.addEventListener("fetch", (event) => {
   event.respondWith((async () => {
     try {
       const worker = await scramjetReady;
-      await scramjetConfigReady;
+      await waitForScramjetConfigRecord();
       await worker.loadConfig();
 
       if (worker.route(event)) {
@@ -310,13 +312,52 @@ async function connectWisp(wisp) {
   return setup;
 }
 
-self.addEventListener("message", ({ data }) => {
-  if (data?.type === "config" && data.wispurl) {
+async function savePersistedWispConfig(wispurl, urls) {
+  const db = await openScramjetDatabase();
+  try {
+    const transaction = db.transaction("penguinConfig", "readwrite");
+    transaction.objectStore("penguinConfig").put({ wispurl, wispurls: urls }, "wisp");
+    await new Promise((resolve, reject) => {
+      transaction.oncomplete = resolve;
+      transaction.onerror = () => reject(transaction.error);
+      transaction.onabort = () => reject(transaction.error || new Error("Wisp config save aborted."));
+    });
+  } finally {
+    db.close();
+  }
+}
+
+async function loadPersistedWispConfig() {
+  const db = await openScramjetDatabase();
+  let saved;
+  try {
+    const transaction = db.transaction("penguinConfig", "readonly");
+    saved = await idbRequest(transaction.objectStore("penguinConfig").get("wisp"));
+  } finally {
+    db.close();
+  }
+
+  const urls = Array.isArray(saved?.wispurls) ? saved.wispurls : [];
+  const preferred = saved?.wispurl || urls[0] || DEFAULT_WISPS[0];
+  wispPool = dedupeWispUrls([preferred, ...urls, ...DEFAULT_WISPS]);
+  wispIndex = 0;
+  wispConfig.wispurl = preferred;
+  if (resolveConfigReady) {
+    resolveConfigReady();
+    resolveConfigReady = null;
+  }
+}
+
+self.addEventListener("message", async ({ data }) => {
+  if (data?.type !== "config" || !data.wispurl) return;
+  try {
+    await scramjetReady;
     const urls =
       Array.isArray(data.wispurls) && data.wispurls.length
         ? data.wispurls
         : [data.wispurl];
-    wispPool = dedupeWispUrls([...urls, ...DEFAULT_WISPS]);
+    await savePersistedWispConfig(data.wispurl, urls);
+    wispPool = dedupeWispUrls([data.wispurl, ...urls, ...DEFAULT_WISPS]);
     wispIndex = 0;
     wispConfig.wispurl = data.wispurl;
     if (resolveConfigReady) {
@@ -324,17 +365,11 @@ self.addEventListener("message", ({ data }) => {
       resolveConfigReady = null;
     }
     try { data.port?.postMessage({ ok: true, wispurl: data.wispurl }); } catch {}
+  } catch (error) {
+    console.error("[Scramjet SW] Could not save Wisp config:", error);
+    try { data.port?.postMessage({ ok: false, error: error?.message || String(error) }); } catch {}
   }
 });
-
-setTimeout(() => {
-  if (!wispPool.length && resolveConfigReady) {
-    wispPool = dedupeWispUrls(DEFAULT_WISPS);
-    wispConfig.wispurl = wispPool[0];
-    resolveConfigReady();
-    resolveConfigReady = null;
-  }
-}, 1000);
 
 function attachScramjetRequestHandler(scramjet) {
   scramjet.addEventListener("request", async (e) => {
@@ -348,6 +383,7 @@ function attachScramjetRequestHandler(scramjet) {
       }
     }
 
+    if (!wispPool.length) await loadPersistedWispConfig();
     await configReadyPromise;
     const MAX_RETRIES = Math.max(wispPool.length, 1);
     let lastErr = new Error("No Wisp servers are configured.");
