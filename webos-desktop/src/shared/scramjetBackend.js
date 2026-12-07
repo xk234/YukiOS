@@ -62,7 +62,30 @@ export async function ensureScramjetServiceWorker() {
   if (urls.length) {
     // The parent YukiOS document is outside /sjx/ scope, so navigator.serviceWorker.ready
     // would return the root registration, not this backend's registration.
-    active.postMessage({ type: "config", wispurl: urls[0], wispurls: urls });
+    // Wait for the worker to persist the selected Wisp list before loading /sjx/.
+    const channel = new MessageChannel();
+    await new Promise((resolve, reject) => {
+      const timeout = setTimeout(() => {
+        channel.port1.close();
+        reject(new Error("The Scramjet worker did not acknowledge YukiOS Wisp settings."));
+      }, 8000);
+      channel.port1.onmessage = ({ data }) => {
+        clearTimeout(timeout);
+        channel.port1.close();
+        if (data?.ok) resolve();
+        else reject(new Error(data?.error || "The Scramjet worker rejected YukiOS Wisp settings."));
+      };
+      try {
+        active.postMessage(
+          { type: "config", wispurl: urls[0], wispurls: urls, port: channel.port2 },
+          [channel.port2],
+        );
+      } catch (error) {
+        clearTimeout(timeout);
+        channel.port1.close();
+        reject(error);
+      }
+    });
   }
   return registration;
 }
