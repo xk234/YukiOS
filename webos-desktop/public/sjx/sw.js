@@ -424,6 +424,8 @@ function attachScramjetRequestHandler(scramjet) {
           errMsg.includes("handshake") ||
           errMsg.includes("reset") ||
           errMsg.includes("network") ||
+          errMsg.includes("failed to fetch") ||
+          errMsg.includes("websocket") ||
           errMsg.includes("timeout") ||
           errMsg.includes("messageport") ||
           errMsg.includes("sharedworker") ||
