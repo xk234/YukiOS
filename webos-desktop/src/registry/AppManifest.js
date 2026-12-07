@@ -500,6 +500,30 @@ export const APP_MANIFESTS = [
       "CORS proxy browser with bookmarks, history, tab management, and Tor anonymous browsing within YukiOS.",
   },
   {
+    serviceKey: "penguinProxyApp",
+    type: "system",
+    title: "PenguinProxy",
+    icon: "/sjx/logo.webp",
+    launchType: "instance",
+    windowIdPatterns: ["penguin-proxy"],
+    windowSize: ["1180px", "760px"],
+    category: "internet",
+    description:
+      "Standalone Scramjet browser with Wisp relay failover and proxy settings, served through the /sjx/ backend.",
+  },
+  {
+    serviceKey: "gustApp",
+    type: "system",
+    title: "GUST Browser",
+    icon: "papirus:apps/internet-web-browser",
+    launchType: "instance",
+    windowIdPatterns: ["gust-browser"],
+    windowSize: ["1180px", "760px"],
+    category: "internet",
+    description:
+      "The standalone GUST single-file browser, embedded in YukiOS with an option to download its HTML file.",
+  },
+  {
     serviceKey: "discordApp",
     enhanced: true,
     type: "system",

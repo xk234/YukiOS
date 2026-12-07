@@ -43,6 +43,7 @@ import {
 } from "../core/ScramjetPopupManager.js";
 import { buildBrowserView } from "./browser/browserView.js";
 import { isEpoxyOnlyWisp } from "../shared/wispConfig.js";
+import { ensureScramjetServiceWorker, getScramjetUrl } from "../shared/scramjetBackend.js";
 const THEME_VARS = [
   "--brand",
   "--text-primary",
@@ -778,6 +779,32 @@ export class BrowserApp extends BaseApp {
       syncAddress(active?.url);
       return;
     }
+    if (id === "backend-select") {
+      const backend = String(payload.backend || "native");
+      if (backend === "gust") {
+        os.notify.send(
+          "Browser",
+          "GUST is available as a separate app. Its Browser Backend integration is coming later.",
+          { type: "info", duration: 4500 },
+        );
+        return;
+      }
+      if (backend === "native" || backend === "scramjet") {
+        if (active) active.backend = backend;
+        try { view.tabsApi?.refresh?.(); } catch {}
+        if (active?.url) this.navigateSingleLayer(winId, active.url);
+        syncAddress(active?.url);
+        return;
+      }
+    }
+    if (id === "open-penguin-settings") {
+      os.app.launch("penguinProxyApp");
+      return;
+    }
+    if (id === "open-gust-settings") {
+      os.app.launch("gustApp");
+      return;
+    }
     if (id === "wisp-settings" || id === "wisp" || id === "proxy-settings") {
       try {
         tabsApi?.handleMenuAction?.("wisp-settings");
@@ -1142,6 +1169,23 @@ export class BrowserApp extends BaseApp {
         viewport.src = urlText;
       } catch {}
       syncViewAddress(urlText, urlText);
+      reportDone();
+      return;
+    }
+    if (active.backend === "scramjet" && /^https?:\/\//i.test(urlText)) {
+      try {
+        await ensureScramjetServiceWorker();
+        viewport.removeAttribute("srcdoc");
+        viewport.src = getScramjetUrl(urlText);
+        syncViewAddress(urlText, urlText);
+      } catch (error) {
+        viewport.src = "about:blank";
+        viewport.srcdoc = this.buildLocalErrorPage(
+          urlText,
+          "Scramjet backend could not start: " + (error?.message || String(error)),
+        );
+        syncViewAddress(urlText, urlText);
+      }
       reportDone();
       return;
     }
