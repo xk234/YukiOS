@@ -455,8 +455,6 @@ function buildNavRow(suffix, initialUrl, fireAction, els) {
     "home",
     fireAction,
   );
-  addressWrapper.appendChild(starBtn);
-  addressWrapper.appendChild(homeBtn);
   const backendBtn = createElement("button", {
     className: "backend-mode-btn",
     id: makeId("backend-mode-btn", suffix),
@@ -513,6 +511,8 @@ function buildNavRow(suffix, initialUrl, fireAction, els) {
   });
   bindEvent(backendBtn, "click", () => backendMenu.classList.toggle("open"));
   addressWrapper.appendChild(backendBtn);
+  addressWrapper.appendChild(starBtn);
+  addressWrapper.appendChild(homeBtn);
   nav.appendChild(addressWrapper);
   nav.appendChild(backendMenu);
   const actionGroup = createElement("div", { className: "nav-action-group" });
