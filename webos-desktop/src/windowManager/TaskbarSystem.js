@@ -745,6 +745,13 @@ export class TaskbarSystem {
           color: null,
         },
         {
+          winId: "penguinProxyApp-pinned",
+          appId: "penguinProxyApp",
+          title: "PenguinProxy",
+          iconValue: "papirus:apps/internet-web-browser",
+          color: null,
+        },
+        {
           winId: "discord-pinned",
           appId: "discordApp",
           title: "Discord",
@@ -779,8 +786,8 @@ export class TaskbarSystem {
         (app) => !existingAppIds.includes(app.appId),
       );
 
-      if (missingDefaults.length > 0 && pinnedData.length === 0) {
-        const updatedPinnedItems = [...defaultApps];
+      if (missingDefaults.length > 0) {
+        const updatedPinnedItems = [...pinnedData, ...missingDefaults];
         os.storage.set(StorageKeys.pinnedTaskbarItems, updatedPinnedItems);
         if (!os.storage.get(migrationKey)) os.storage.set(migrationKey, "true");
         return updatedPinnedItems;
