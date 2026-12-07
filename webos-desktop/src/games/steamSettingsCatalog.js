@@ -400,11 +400,13 @@ export const SETTINGS_SELECT_OPTIONS = {
   performanceMode: [
     { value: "performance", label: "Performance" },
     { value: "balanced", label: "Balanced" },
+    { value: "potato", label: "Potato" },
     { value: "high", label: "High Performance" },
   ],
   powerMode: [
     { value: "performance", label: "Performance" },
     { value: "balanced", label: "Balanced" },
+    { value: "potato", label: "Potato" },
     { value: "high", label: "High Performance" },
   ],
   batterySaverThreshold: [

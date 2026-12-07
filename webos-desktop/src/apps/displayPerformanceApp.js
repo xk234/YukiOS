@@ -141,6 +141,11 @@ class DisplayPerformanceApp extends BaseApp {
             action: () => this.setPowerMode("balanced"),
           },
           {
+            label: "Potato",
+            icon: "fa-seedling",
+            action: () => this.setPowerMode("potato"),
+          },
+          {
             label: "Quality",
             icon: "fa-gem",
             action: () => this.setPowerMode("high"),
@@ -282,6 +287,7 @@ class DisplayPerformanceApp extends BaseApp {
       performance: "Performance",
       balanced: "Balanced",
       high: "Quality",
+      potato: "Potato",
     };
 
     if (!this.shouldSuppressNotification()) {

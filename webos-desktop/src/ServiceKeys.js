@@ -22,6 +22,7 @@ export const ServiceKeys = {
   INSTALLED_APPS: "systemAppsApp",
   BOXEDWINE: "boxedWineApp",
   DISPLAY_PERFORMANCE: "displayPerformanceApp",
+  MEDIA_PLAYER: "mediaPlayerApp",
 };
 
 /**
