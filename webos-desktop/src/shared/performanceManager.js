@@ -13,7 +13,8 @@ class PerformanceManager {
             else if (
               raw === "performance" ||
               raw === "balanced" ||
-              raw === "high"
+              raw === "high" ||
+              raw === "potato"
             )
               mode = raw;
           } catch {
@@ -21,7 +22,8 @@ class PerformanceManager {
             if (
               cleaned === "performance" ||
               cleaned === "balanced" ||
-              cleaned === "high"
+              cleaned === "high" ||
+              cleaned === "potato"
             )
               mode = cleaned;
           }
@@ -35,7 +37,8 @@ class PerformanceManager {
         if (
           legacy === "performance" ||
           legacy === "balanced" ||
-          legacy === "high"
+          legacy === "high" ||
+          legacy === "potato"
         )
           mode = legacy;
       }
@@ -44,12 +47,14 @@ class PerformanceManager {
     }
     this.currentMode = mode || "balanced";
     this.styleEl = null;
+    this.potatoParticleSnapshot = null;
     this.init();
   }
   init() {
     this.maybeAutoEnableForChromebook();
     document.documentElement.setAttribute("data-performance", this.currentMode);
     this.applyPerformanceMode(this.currentMode);
+    this.syncParticleProfile(this.currentMode);
   }
   detectChromeOS() {
     let uaToken = false;
@@ -254,6 +259,7 @@ class PerformanceManager {
     } catch {}
     document.documentElement.setAttribute("data-performance", mode);
     this.applyPerformanceMode(mode);
+    this.syncParticleProfile(mode, prevMode);
     if (prevMode !== "performance" && mode === "performance") {
       this.handleVantaSwitch();
     }
@@ -273,6 +279,45 @@ class PerformanceManager {
         }
       } catch {}
     }
+  }
+
+  syncParticleProfile(mode, prevMode) {
+    if (mode === "potato") {
+      if (prevMode === "potato") return;
+      this.applyPotatoParticleProfile();
+      return;
+    }
+    if (prevMode === "potato" || this.potatoParticleSnapshot) {
+      this.restorePotatoParticleProfile();
+    }
+  }
+
+  async applyPotatoParticleProfile() {
+    try {
+      const mod = await import("../desktopEffects/particleEffects.js");
+      if (this.currentMode !== "potato") return;
+      if (!this.potatoParticleSnapshot) {
+        this.potatoParticleSnapshot = mod.getParticleOptions();
+      }
+      const current = mod.getParticleOptions();
+      mod.setParticleOptions({
+        density: Math.max(28, Math.round(current.density * 0.72)),
+        fps: Math.min(current.fps, 45),
+        adaptive: 1,
+        resolution: Math.min(current.resolution, 1.25),
+      });
+    } catch {}
+  }
+
+  async restorePotatoParticleProfile() {
+    const snapshot = this.potatoParticleSnapshot;
+    this.potatoParticleSnapshot = null;
+    if (!snapshot) return;
+    try {
+      const mod = await import("../desktopEffects/particleEffects.js");
+      if (this.currentMode === "potato") return;
+      mod.setParticleOptions(snapshot);
+    } catch {}
   }
 
   async handleVantaSwitch() {
@@ -757,6 +802,34 @@ class PerformanceManager {
         }
         html[data-performance="balanced"] #snap-ghost {
           transition-duration: 0.1s !important;
+        }
+      `;
+    } else if (effective === "potato") {
+      this.styleEl.textContent = `
+        html[data-performance="potato"] .window,
+        html[data-performance="potato"] .window-header,
+        html[data-performance="potato"] .taskbar-preview,
+        html[data-performance="potato"] .context-menu,
+        html[data-performance="potato"] #tray-overflow-popup,
+        html[data-performance="potato"] #display-performance-tray-popup,
+        html[data-performance="potato"] #clipboard-tray-popup,
+        html[data-performance="potato"] #audio-mixer-panel,
+        html[data-performance="potato"] .start-menu,
+        html[data-performance="potato"] .qs-panel,
+        html[data-performance="potato"] .notification-container,
+        html[data-performance="potato"] .ntf-toast {
+          backdrop-filter: blur(8px) saturate(1.05) !important;
+          -webkit-backdrop-filter: blur(8px) saturate(1.05) !important;
+        }
+        html[data-performance="potato"] .window,
+        html[data-performance="potato"] .taskbar-preview,
+        html[data-performance="potato"] .context-menu,
+        html[data-performance="potato"] .start-menu,
+        html[data-performance="potato"] .qs-panel {
+          box-shadow: var(--shadow-sm) !important;
+        }
+        html[data-performance="potato"] .window {
+          transition-duration: 90ms !important;
         }
       `;
     } else {
