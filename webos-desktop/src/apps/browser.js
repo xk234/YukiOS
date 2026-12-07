@@ -800,7 +800,7 @@ export class BrowserApp extends BaseApp {
           backend === "native"
             ? "Normal YukiOS Browser selected for this tab."
             : backend === "scramjet"
-              ? "Scramjet selected. Loading this tab through /sjx/."
+              ? "Scramjet selected. Loading this tab through /scramjet/."
               : "GUST opened in this tab. Use GUST's address bar to browse.",
           { type: "info", duration: 3000 },
         );
