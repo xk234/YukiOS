@@ -525,6 +525,11 @@ export class BrowserApp extends BaseApp {
       } catch {}
       return;
     }
+    if (["native", "scramjet", "gust"].includes(state?.backend)) {
+      const initialTab = view.tabsApi?.getActive?.();
+      if (initialTab) initialTab.backend = state.backend;
+      try { view.tabsApi?.refresh?.(); } catch {}
+    }
     const stored = this.windowHandlers.get(winId);
     if (stored) {
       stored.view = view;
