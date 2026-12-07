@@ -412,6 +412,13 @@ document.addEventListener("DOMContentLoaded", async function () {
         }),
         "Service worker registration",
       );
+      // Trigger an update check now, then wait below for any newly installed
+      // worker to activate before sending it Scramjet's config.
+      try {
+        await withTimeout(reg.update(), "Service worker update check", 10000);
+      } catch (updateError) {
+        console.warn("[Scramjet SW] Update check failed; using the active registration:", updateError);
+      }
       await withTimeout(navigator.serviceWorker.ready, "Service worker activation");
 
       // Wait for an installing update to activate, then wait until that exact
@@ -476,7 +483,17 @@ document.addEventListener("DOMContentLoaded", async function () {
         } catch (codecSyncError) {
           console.error("[url-shuffle] Service worker codec sync failed:", codecSyncError);
           localStorage.setItem(URL_SHUFFLE_ENABLED_KEY, "false");
-          console.warn("[url-shuffle] Could not synchronize the URL codec; browser startup will continue.");
+          // Retry with the plain URL codec. If this also fails, startup must
+          // stop rather than run with a page/worker URL-decoder mismatch.
+          await withTimeout(
+            scramjet.modifyConfig({
+              codec: {
+                encode: "(value) => value ? encodeURIComponent(value) : value",
+                decode: "(value) => value ? decodeURIComponent(value) : value",
+              },
+            }),
+            "Scramjet fallback URL codec synchronization",
+          );
         }
       }
 
