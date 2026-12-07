@@ -38,7 +38,9 @@ function idbRequest(request) {
 }
 
 function openScramjetDatabase() {
-  const request = indexedDB.open(SCRAMJET_DB_NAME, SCRAMJET_DB_VERSION);
+  // Omitting the version lets us inspect older/higher-version databases too.
+  // Scramjet itself opens exactly version 1, so anything else must be migrated.
+  const request = indexedDB.open(SCRAMJET_DB_NAME);
   request.onupgradeneeded = () => {
     const db = request.result;
     for (const name of SCRAMJET_DB_STORES) {
@@ -61,7 +63,7 @@ async function readStoreRecords(db, name) {
 async function ensureScramjetDatabaseSchema() {
   let db = await openScramjetDatabase();
   const missing = SCRAMJET_DB_STORES.filter((name) => !db.objectStoreNames.contains(name));
-  if (!missing.length) {
+  if (db.version === SCRAMJET_DB_VERSION && !missing.length) {
     db.close();
     return;
   }
@@ -140,6 +142,7 @@ const scramjetConfigReady = new Promise((resolve, reject) => {
     20000,
   );
 });
+scramjetConfigReady.catch(() => {});
 
 // The controller's loadConfig message also updates module-level codec
 // functions only when the service worker reloads the persisted config.
@@ -356,7 +359,11 @@ function attachScramjetRequestHandler(scramjet) {
           errMsg.includes("eof") ||
           errMsg.includes("handshake") ||
           errMsg.includes("reset") ||
-          errMsg.includes("network");
+          errMsg.includes("network") ||
+          errMsg.includes("timeout") ||
+          errMsg.includes("messageport") ||
+          errMsg.includes("sharedworker") ||
+          errMsg.includes("bare-mux");
         if (!isRetryable || i === MAX_RETRIES - 1 || e.method !== "GET") break;
         wispIndex = (wispIndex + 1) % Math.max(wispPool.length, 1);
         connectedWisp = null;
