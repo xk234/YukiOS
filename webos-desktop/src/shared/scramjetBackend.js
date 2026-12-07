@@ -1,9 +1,9 @@
 // YukiOS delegates Scramjet navigation to the standalone PenguinProxy
-// deployment. Its service worker is scoped to PenguinProxy's own /sjx/ origin.
+// deployment. Its service worker is scoped to PenguinProxy's own /scramjet/ origin.
 const PENGUIN_PROXY_ORIGIN = "https://penguin-yuki-xk.pages.dev";
 
 export async function ensureScramjetServiceWorker() {
-  const controllerUrl = PENGUIN_PROXY_ORIGIN + "/sjx/";
+  const controllerUrl = PENGUIN_PROXY_ORIGIN + "/scramjet/";
   try {
     await fetch(controllerUrl, {
       method: "GET",
@@ -46,5 +46,5 @@ export function getScramjetUrl(rawUrl) {
   if (parsed.protocol !== "http:" && parsed.protocol !== "https:") {
     throw new Error("Scramjet can only proxy HTTP and HTTPS URLs.");
   }
-  return PENGUIN_PROXY_ORIGIN + "/sjx/" + encodeScramjetTarget(target);
+  return PENGUIN_PROXY_ORIGIN + "/scramjet/" + encodeScramjetTarget(target);
 }
