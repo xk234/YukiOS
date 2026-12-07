@@ -388,6 +388,33 @@ function setNekoEnabled(enabled) {
   else stopNekoPet();
 }
 
+async function getYukiOSPreferredWisp() {
+  if (wispParam) return wispParam;
+  try {
+    const db = await new Promise((resolve, reject) => {
+      const request = indexedDB.open("$scramjet");
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error || new Error("Could not open Scramjet settings."));
+    });
+    if (!db.objectStoreNames.contains("penguinConfig")) {
+      db.close();
+      throw new Error("YukiOS Wisp settings are not available yet.");
+    }
+    const saved = await new Promise((resolve, reject) => {
+      const transaction = db.transaction("penguinConfig", "readonly");
+      const request = transaction.objectStore("penguinConfig").get("wisp");
+      request.onsuccess = () => resolve(request.result);
+      request.onerror = () => reject(request.error || new Error("Could not read YukiOS Wisp settings."));
+    });
+    db.close();
+    const preferred = String(saved?.wispurl || "");
+    if (/^wss?:\/\//i.test(preferred)) return preferred;
+  } catch (error) {
+    console.warn("[Wisp] Could not read YukiOS's saved Wisp selection:", error);
+  }
+  return localStorage.getItem("proxServer") || DEFAULT_WISP;
+}
+
 document.addEventListener("DOMContentLoaded", async function () {
   const root = document.getElementById("app");
   const withTimeout = (promise, label, ms = 20000) =>
@@ -544,7 +571,8 @@ document.addEventListener("DOMContentLoaded", async function () {
         }
       }
 
-      const currentWisp = localStorage.getItem("proxServer") || DEFAULT_WISP;
+      const currentWisp = await getYukiOSPreferredWisp();
+      localStorage.setItem("proxServer", currentWisp);
       reg.update();
 
       // The page-side port provider is already registered; the service
