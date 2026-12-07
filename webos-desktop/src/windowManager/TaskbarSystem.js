@@ -786,11 +786,20 @@ export class TaskbarSystem {
         (app) => !existingAppIds.includes(app.appId),
       );
 
-      if (missingDefaults.length > 0) {
-        const updatedPinnedItems = [...pinnedData, ...missingDefaults];
+      if (missingDefaults.length > 0 && pinnedData.length === 0) {
+        const updatedPinnedItems = [...defaultApps];
         os.storage.set(StorageKeys.pinnedTaskbarItems, updatedPinnedItems);
         if (!os.storage.get(migrationKey)) os.storage.set(migrationKey, "true");
         return updatedPinnedItems;
+      }
+
+      const penguinDefault = defaultApps.find((app) => app.appId === "penguinProxyApp");
+      if (
+        penguinDefault &&
+        !pinnedData.some((item) => item.appId === "penguinProxyApp")
+      ) {
+        pinnedData = [...pinnedData, penguinDefault];
+        os.storage.set(StorageKeys.pinnedTaskbarItems, pinnedData);
       }
 
       if (!os.storage.get(migrationKey)) os.storage.set(migrationKey, "true");
