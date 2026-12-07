@@ -91,7 +91,7 @@ class BatteryPerformanceManager {
     playSfx(SystemSfx.BATTERY_LOW);
     this.saverActive = true;
     document.documentElement.classList.add("battery-saver");
-    performanceManager.setMode("performance");
+    performanceManager.setMode("potato");
 
     const vc = $("#vanta-container");
     if (vc) SystemUtilities.disableVantaWallpaper();
