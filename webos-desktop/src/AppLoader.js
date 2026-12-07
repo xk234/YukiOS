@@ -10,6 +10,7 @@ import { TaskManagerApp } from "./apps/taskManager.js";
 import { WeatherApp } from "./apps/weather.js";
 import { MarkdownApp } from "./apps/markdown.js";
 import { ShittifyApp } from "./apps/shittify.js";
+import { MediaPlayerApp } from "./apps/mediaPlayer.js";
 import { MonacoApp } from "./apps/monaco.js";
 import { EmulatorApp } from "./apps/emulator.js";
 import { AchievementsApp } from "./achievements.js";
@@ -67,6 +68,7 @@ const APP_CLASS_MAP = {
   weatherApp: WeatherApp,
   markdownApp: MarkdownApp,
   shittifyApp: ShittifyApp,
+  mediaPlayerApp: MediaPlayerApp,
   monacoApp: MonacoApp,
   emulatorApp: EmulatorApp,
   achievementsApp: AchievementsApp,
