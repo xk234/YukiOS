@@ -68,6 +68,7 @@ const THEME_VARS = [
   "--warning",
 ];
 const DIRECT_LOAD_DOMAINS = ["reeyuki.github.io", "reeyuki.neocities.org"];
+const GUST_BROWSER_URL = "https://cdn.jsdelivr.net/gh/nautilus-os/GUST@main/index.html";
 function isDirectLoadUrl(url) {
   try {
     const host = new URL(url).hostname.toLowerCase();
@@ -781,19 +782,21 @@ export class BrowserApp extends BaseApp {
     }
     if (id === "backend-select") {
       const backend = String(payload.backend || "native");
-      if (backend === "gust") {
-        os.notify.send(
-          "Browser",
-          "GUST is available as a separate app. Its Browser Backend integration is coming later.",
-          { type: "info", duration: 4500 },
-        );
-        return;
-      }
-      if (backend === "native" || backend === "scramjet") {
+      if (["native", "scramjet", "gust"].includes(backend)) {
         if (active) active.backend = backend;
         try { view.tabsApi?.refresh?.(); } catch {}
         if (active?.url) this.navigateSingleLayer(winId, active.url);
+        else if (backend === "gust") this.navigateSingleLayer(winId, "https://gust-browser.vercel.app/");
         syncAddress(active?.url);
+        os.notify.send(
+          "Browser",
+          backend === "native"
+            ? "Normal YukiOS Browser selected for this tab."
+            : backend === "scramjet"
+              ? "Scramjet selected. Loading this tab through /sjx/."
+              : "GUST opened in this tab. Use GUST's address bar to browse.",
+          { type: "info", duration: 3000 },
+        );
         return;
       }
     }
@@ -1179,6 +1182,7 @@ export class BrowserApp extends BaseApp {
         viewport.src = getScramjetUrl(urlText);
         syncViewAddress(urlText, urlText);
       } catch (error) {
+        viewport.removeAttribute("src");
         viewport.src = "about:blank";
         viewport.srcdoc = this.buildLocalErrorPage(
           urlText,
@@ -1186,6 +1190,16 @@ export class BrowserApp extends BaseApp {
         );
         syncViewAddress(urlText, urlText);
       }
+      reportDone();
+      return;
+    }
+    if (active.backend === "gust" && /^https?:\/\//i.test(urlText)) {
+      // GUST is a self-contained browser application, not a page transport.
+      // Open its full UI in the current YukiOS tab; users enter destinations
+      // in GUST's own address bar.
+      viewport.removeAttribute("srcdoc");
+      viewport.src = GUST_BROWSER_URL;
+      syncViewAddress(urlText, "GUST Browser");
       reportDone();
       return;
     }
