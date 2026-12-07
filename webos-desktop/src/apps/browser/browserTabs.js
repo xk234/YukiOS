@@ -82,6 +82,7 @@ const YUKI_HOME_ICON =
 const VIEWPORT_SANDBOX =
   "allow-scripts allow-forms allow-same-origin allow-popups allow-top-navigation-by-user-activation allow-modals";
 const FALLBACK_WISP = "wss://hurt-agata-liventcord-api-7072e9a6.koyeb.app/";
+const GUST_BROWSER_URL = "https://cdn.jsdelivr.net/gh/nautilus-os/GUST@main/index.html";
 const MAX_HISTORY = 500;
 const MAX_CLOSED = 20;
 const MAX_SUGGEST = 8;
@@ -739,6 +740,12 @@ export function createTabsStore(viewportContainer, opts = {}) {
         tab.viewport.src = getScramjetUrl(currentUrl);
         applyZoomToViewport(tab);
         return { handled: true, url };
+      }
+      if (tab.backend === "gust" && /^https?:\/\//i.test(currentUrl)) {
+        tab.viewport.removeAttribute("srcdoc");
+        tab.viewport.src = GUST_BROWSER_URL;
+        applyZoomToViewport(tab);
+        return { handled: true, url: GUST_BROWSER_URL };
       }
       try {
         const result = await renderFileProtocolUrl(tab.viewport, url, {
