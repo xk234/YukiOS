@@ -785,9 +785,12 @@ export class BrowserApp extends BaseApp {
       if (["native", "scramjet", "gust"].includes(backend)) {
         if (active) active.backend = backend;
         try { view.tabsApi?.refresh?.(); } catch {}
-        if (active?.url) this.navigateSingleLayer(winId, active.url);
-        else if (backend === "gust") this.navigateSingleLayer(winId, "https://gust-browser.vercel.app/");
-        syncAddress(active?.url);
+        if (backend === "gust") {
+          this.navigateSingleLayer(winId, GUST_BROWSER_URL);
+        } else if (active?.url) {
+          this.navigateSingleLayer(winId, active.url);
+        }
+        syncAddress(backend === "gust" ? GUST_BROWSER_URL : active?.url);
         os.notify.send(
           "Browser",
           backend === "native"
