@@ -503,13 +503,13 @@ export const APP_MANIFESTS = [
     serviceKey: "penguinProxyApp",
     type: "system",
     title: "PenguinProxy",
-    icon: "/sjx/logo.webp",
+    icon: "https://penguin-yuki-xk.pages.dev/logo.webp",
     launchType: "instance",
     windowIdPatterns: ["penguin-proxy"],
     windowSize: ["1180px", "760px"],
     category: "internet",
     description:
-      "Standalone Scramjet browser with Wisp relay failover and proxy settings, served through the /sjx/ backend.",
+      "Standalone PenguinProxy Full App hosted at penguin-yuki-xk.pages.dev.",
   },
   {
     serviceKey: "gustApp",
