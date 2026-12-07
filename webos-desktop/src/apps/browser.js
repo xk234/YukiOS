@@ -1183,31 +1183,37 @@ export class BrowserApp extends BaseApp {
       reportDone();
       return;
     }
-    if (active.backend === "scramjet" && /^https?:\/\//i.test(urlText)) {
+    if (
+      active.backend !== "native" &&
+      /^https?:\/\//i.test(urlText)
+    ) {
+      // All non-native backends must go through the tab engine. It owns the
+      // backend dispatch, loading lifecycle, history, and iframe navigation.
+      // Keeping a second implementation here caused backend selection to
+      // update the tab label while this BrowserApp path continued using its
+      // own native renderer.
       try {
-        await ensureScramjetServiceWorker();
-        viewport.removeAttribute("srcdoc");
-        viewport.src = getScramjetUrl(urlText);
-        syncViewAddress(urlText, urlText);
+        const navigated = await entry.view?.tabsApi?.navigateTab?.(
+          active.id,
+          urlText,
+        );
+        const current = navigated || entry.view?.tabsApi?.getActive?.() || active;
+        entry.lastUrl = current.url || urlText;
+        syncViewAddress(
+          entry.lastUrl,
+          current.title || (current.backend === "gust" ? "GUST Browser" : entry.lastUrl),
+        );
       } catch (error) {
         viewport.removeAttribute("src");
         viewport.src = "about:blank";
         viewport.srcdoc = this.buildLocalErrorPage(
           urlText,
-          "Scramjet backend could not start: " + (error?.message || String(error)),
+          (active.backend === "scramjet" ? "Scramjet" : "GUST") +
+            " backend could not navigate: " +
+            (error?.message || String(error)),
         );
         syncViewAddress(urlText, urlText);
       }
-      reportDone();
-      return;
-    }
-    if (active.backend === "gust" && /^https?:\/\//i.test(urlText)) {
-      // GUST is a self-contained browser application, not a page transport.
-      // Open its full UI in the current YukiOS tab; users enter destinations
-      // in GUST's own address bar.
-      viewport.removeAttribute("srcdoc");
-      viewport.src = GUST_BROWSER_URL;
-      syncViewAddress(urlText, "GUST Browser");
       reportDone();
       return;
     }
