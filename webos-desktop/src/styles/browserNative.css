@@ -3509,3 +3509,50 @@
   border-radius:7px;background:transparent;color:var(--text-secondary,#ccc);
   font:inherit;font-size:10px;cursor:pointer;
 }
+
+
+/* Backend picker contrast, responsive sizing, and selected-state feedback. */
+.browser-native-root .browser-backend-menu {
+  box-sizing: border-box;
+  width: min(340px, calc(100vw - 24px));
+  max-height: min(72vh, 420px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  background: #11151e;
+  color: #f4f6fb;
+  border-color: rgba(190, 205, 230, .24);
+  box-shadow: 0 18px 48px rgba(0, 0, 0, .58);
+}
+.browser-native-root .backend-option-row {
+  min-width: 0;
+}
+.browser-native-root .backend-option {
+  min-height: 48px;
+  border-radius: 8px;
+  color: #f4f6fb !important;
+}
+.browser-native-root .backend-option:hover,
+.browser-native-root .backend-option.selected {
+  background: rgba(125, 155, 220, .16) !important;
+}
+.browser-native-root .backend-option.selected .backend-option-title::after {
+  content: "  ✓";
+  color: #8fbdff;
+  font-weight: 700;
+}
+.browser-native-root .backend-option-title {
+  color: #f4f6fb !important;
+}
+.browser-native-root .backend-option-detail {
+  color: #b5bfd0 !important;
+}
+.browser-native-root .backend-settings-link {
+  color: #dce5f4 !important;
+  border-color: rgba(190, 205, 230, .28);
+}
+.browser-native-root .backend-option:focus-visible,
+.browser-native-root .backend-settings-link:focus-visible,
+.browser-native-root .backend-mode-btn:focus-visible {
+  outline: 2px solid #8fbdff;
+  outline-offset: 2px;
+}

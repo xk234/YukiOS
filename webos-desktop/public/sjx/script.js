@@ -107,13 +107,25 @@ let snowInstance = null;
 let appBasePath = "";
 let bareMuxConnection = null;
 
-// The page owns the SharedWorker endpoint; the service worker is the single
-// authority that installs/changes the Epoxy transport. This avoids two
-// independent BareMuxConnection instances racing to replace one another.
+const EPOXY_TRANSPORT_URL =
+  "https://cdn.jsdelivr.net/npm/@mercuryworkshop/epoxy-transport@2.1.28/dist/index.mjs";
+
+// BareMux must be configured from this document (the page-side SharedWorker
+// provider). ServiceWorkerGlobalScope cannot create a SharedWorker connection.
 async function setWispTransport(wisp) {
   if (!bareMuxConnection) {
     throw new Error("BareMux has not finished initializing.");
   }
+  if (!wisp || typeof wisp !== "string") {
+    throw new Error("A valid Wisp server URL is required.");
+  }
+
+  await withTimeout(
+    bareMuxConnection.setTransport(EPOXY_TRANSPORT_URL, [{ wisp }]),
+    "BareMux Epoxy transport setup",
+    15000,
+  );
+
   const controller = navigator.serviceWorker.controller;
   if (!controller) {
     throw new Error("The Scramjet service worker does not control this page yet.");
@@ -123,7 +135,7 @@ async function setWispTransport(wisp) {
   await new Promise((resolve, reject) => {
     const timeout = setTimeout(() => {
       channel.port1.close();
-      reject(new Error("The service worker did not acknowledge the Wisp configuration."));
+      reject(new Error("The service worker did not acknowledge the active Wisp configuration."));
     }, 8000);
 
     channel.port1.onmessage = ({ data }) => {
@@ -145,6 +157,25 @@ async function setWispTransport(wisp) {
     }
   });
 }
+
+// A service-worker retry can request a different Wisp. Reconfigure the
+// page-owned BareMux transport and acknowledge only after setTransport wins.
+navigator.serviceWorker?.addEventListener("message", async ({ data, ports }) => {
+  if (data?.type !== "penguin:set-wisp-transport") return;
+  const port = ports?.[0];
+  try {
+    await withTimeout(
+      bareMuxConnection.setTransport(EPOXY_TRANSPORT_URL, [{ wisp: data.wisp }]),
+      "BareMux backup transport setup",
+      15000,
+    );
+    port?.postMessage({ ok: true, wisp: data.wisp });
+  } catch (error) {
+    port?.postMessage({ ok: false, error: error?.message || String(error) });
+  } finally {
+    port?.close();
+  }
+});
 
 const APP_WISP_URLS = WISP_SERVERS.map((server) => server.url);
 const APP_DOMAINS = ["aether.bar", "hianime", "shittify"];

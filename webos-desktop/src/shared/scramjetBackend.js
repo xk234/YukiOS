@@ -3,6 +3,38 @@ import { getWispCandidates } from "./wispConfig.js";
 
 let registrationPromise = null;
 
+async function waitForRegistrationActive(registration, timeoutMs = 15000) {
+  const worker = registration.installing || registration.waiting;
+  if (!worker && registration.active) return registration.active;
+  if (!worker) throw new Error("The /sjx/ service worker has no installing, waiting, or active worker.");
+
+  await new Promise((resolve, reject) => {
+    let timeoutId = null;
+    const finish = () => {
+      if (worker.state === "activated" && registration.active) {
+        worker.removeEventListener("statechange", onState);
+        if (timeoutId !== null) clearTimeout(timeoutId);
+        resolve();
+      } else if (worker.state === "redundant") {
+        worker.removeEventListener("statechange", onState);
+        if (timeoutId !== null) clearTimeout(timeoutId);
+        reject(new Error("The /sjx/ service worker became redundant before activation."));
+      }
+    };
+    const onState = () => finish();
+    worker.addEventListener("statechange", onState);
+    finish();
+    timeoutId = setTimeout(() => {
+      worker.removeEventListener("statechange", onState);
+      if (registration.active) resolve();
+      else reject(new Error("Timed out waiting for the /sjx/ service worker to activate."));
+    }, timeoutMs);
+  });
+
+  if (!registration.active) throw new Error("The /sjx/ service worker activated without an active registration.");
+  return registration.active;
+}
+
 export async function ensureScramjetServiceWorker() {
   if (!("serviceWorker" in navigator)) throw new Error("This browser does not support service workers.");
   if (!registrationPromise) {
@@ -11,18 +43,27 @@ export async function ensureScramjetServiceWorker() {
         scope: "/sjx/",
         updateViaCache: "none",
       });
-      await navigator.serviceWorker.ready;
+      await waitForRegistrationActive(registration);
       return registration;
     })().catch((error) => { registrationPromise = null; throw error; });
   }
   const registration = await registrationPromise;
-  const ready = await navigator.serviceWorker.ready;
-  const active = registration.active || ready.active;
-  if (!active) throw new Error("The /sjx/ service worker did not activate.");
+  // Explicitly check for a newer worker so an already-active stale /sjx/
+  // worker cannot silently keep serving the broken backend after deployment.
+  try {
+    await registration.update();
+  } catch (error) {
+    console.warn("[Scramjet] Service worker update check failed:", error);
+  }
+  const active = await waitForRegistrationActive(registration);
   let candidates = [];
   try { candidates = getWispCandidates(os.storage.get(StorageKeys.wispServer)); } catch {}
   const urls = Array.isArray(candidates) ? candidates : [];
-  if (urls.length) active.postMessage({ type: "config", wispurl: urls[0], wispurls: urls });
+  if (urls.length) {
+    // The parent YukiOS document is outside /sjx/ scope, so navigator.serviceWorker.ready
+    // would return the root registration, not this backend's registration.
+    active.postMessage({ type: "config", wispurl: urls[0], wispurls: urls });
+  }
   return registration;
 }
 
