@@ -477,7 +477,7 @@ function buildNavRow(suffix, initialUrl, fireAction, els) {
   });
   const backendOptions = [
     { backend: "native", title: "Normal YukiOS Browser", detail: "Built-in YukiOS page loader" },
-    { backend: "scramjet", title: "Scramjet", detail: "Proxy this tab through the /sjx/ backend" },
+    { backend: "scramjet", title: "Scramjet", detail: "Proxy this tab through the /scramjet/ backend" },
     { backend: "gust", title: "GUST", detail: "Open the full GUST browser in this tab" },
   ];
   backendOptions.forEach((option) => {
