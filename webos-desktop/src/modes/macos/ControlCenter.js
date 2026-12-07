@@ -182,6 +182,9 @@ class MacControlCenter {
             <button class="mcc-power-btn ${powerMode === "high" ? "active" : ""}" data-mode="high">
               <i class="fas fa-gem"></i> Quality
             </button>
+            <button class="mcc-power-btn ${powerMode === "potato" ? "active" : ""}" data-mode="potato">
+              <i class="fas fa-seedling"></i> Potato
+            </button>
           </div>
         </div>
 
