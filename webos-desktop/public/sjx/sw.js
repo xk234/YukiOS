@@ -337,6 +337,9 @@ async function loadPersistedWispConfig() {
     db.close();
   }
 
+  // A live config message may have arrived while this IndexedDB read was
+  // in flight. Never let an older persisted value overwrite that newer choice.
+  if (wispPool.length) return;
   const urls = Array.isArray(saved?.wispurls) ? saved.wispurls : [];
   const preferred = saved?.wispurl || urls[0] || DEFAULT_WISPS[0];
   wispPool = dedupeWispUrls([preferred, ...urls, ...DEFAULT_WISPS]);
