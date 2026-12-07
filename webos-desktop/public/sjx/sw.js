@@ -192,7 +192,15 @@ const STATIC_BACKEND_FILES = new Set(["","index.html","script.js","style.css","t
 function isStaticBackendAsset(requestUrl) {
   if (requestUrl.origin !== self.location.origin || !requestUrl.pathname.startsWith(basePath)) return false;
   const relative = requestUrl.pathname.slice(basePath.length);
-  return STATIC_BACKEND_FILES.has(relative) || relative.startsWith("wallpapers/");
+  // Encoded HTTP(S) targets belong to Scramjet even when their destination
+  // path ends in a static-looking extension. URL-shuffled targets use the
+  // base64url alphabet and therefore do not match the extension test.
+  if (/^https?%3a/i.test(relative)) return false;
+  return (
+    STATIC_BACKEND_FILES.has(relative) ||
+    relative.startsWith("wallpapers/") ||
+    /\.(?:html?|js|mjs|css|wasm|json|ico|png|jpe?g|gif|webp|svg|woff2?|ttf|eot|webmanifest)$/i.test(relative)
+  );
 }
 
 self.addEventListener("fetch", (event) => {
@@ -274,12 +282,29 @@ async function connectWisp(wisp) {
     }
     if (connectedWisp === wisp && scramjet.client) return;
 
-    await bareMuxConnection.setTransport(
-      "https://cdn.jsdelivr.net/npm/@mercuryworkshop/epoxy-transport@2.1.28/dist/index.mjs",
-      [{ wisp }],
-    );
-    connectedWisp = wisp;
-    scramjet.client = new BareMux.BareClient();
+    let timeout;
+    try {
+      await Promise.race([
+        bareMuxConnection.setTransport(
+          "https://cdn.jsdelivr.net/npm/@mercuryworkshop/epoxy-transport@2.1.28/dist/index.mjs",
+          [{ wisp }],
+        ),
+        new Promise((_, reject) => {
+          timeout = setTimeout(
+            () => reject(new Error("BareMux transport setup timed out after 15 seconds.")),
+            15000,
+          );
+        }),
+      ]);
+      connectedWisp = wisp;
+      scramjet.client = new BareMux.BareClient();
+    } catch (error) {
+      bareMuxConnection = null;
+      connectedWisp = null;
+      throw error;
+    } finally {
+      if (timeout) clearTimeout(timeout);
+    }
   });
   transportSetupQueue = setup.catch(() => {});
   return setup;
@@ -363,6 +388,7 @@ function attachScramjetRequestHandler(scramjet) {
           errMsg.includes("timeout") ||
           errMsg.includes("messageport") ||
           errMsg.includes("sharedworker") ||
+          errMsg.includes("baremux") ||
           errMsg.includes("bare-mux");
         if (!isRetryable || i === MAX_RETRIES - 1 || e.method !== "GET") break;
         wispIndex = (wispIndex + 1) % Math.max(wispPool.length, 1);
