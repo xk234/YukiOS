@@ -457,7 +457,63 @@ function buildNavRow(suffix, initialUrl, fireAction, els) {
   );
   addressWrapper.appendChild(starBtn);
   addressWrapper.appendChild(homeBtn);
+  const backendBtn = createElement("button", {
+    className: "backend-mode-btn",
+    id: makeId("backend-mode-btn", suffix),
+    attributes: {
+      type: "button",
+      "data-tooltip": "Choose the backend for this tab",
+      "aria-haspopup": "true",
+    },
+  });
+  backendBtn.appendChild(buildIcon("fa-solid fa-route"));
+  const backendLabel = createElement("span", {
+    className: "backend-mode-label",
+    text: "Normal",
+  });
+  backendBtn.appendChild(backendLabel);
+  const backendMenu = createElement("div", {
+    className: "browser-backend-menu",
+    id: makeId("browser-backend-menu", suffix),
+    attributes: { role: "menu" },
+  });
+  const backendOptions = [
+    { backend: "native", title: "Normal YukiOS Browser", detail: "Built-in browser backend" },
+    { backend: "scramjet", title: "Scramjet", detail: "Full proxy backend using /sjx/" },
+    { backend: "gust", title: "GUST", detail: "Browser backend integration coming later" },
+  ];
+  backendOptions.forEach((option) => {
+    const row = createElement("div", { className: "backend-option-row" });
+    const pick = createElement("button", {
+      className: "backend-option",
+      attributes: { type: "button", role: "menuitem" },
+    });
+    pick.appendChild(createElement("span", { className: "backend-option-title", text: option.title }));
+    pick.appendChild(createElement("small", { className: "backend-option-detail", text: option.detail }));
+    bindEvent(pick, "click", () => {
+      backendMenu.classList.remove("open");
+      fireAction({ id: "backend-select", backend: option.backend });
+    });
+    row.appendChild(pick);
+    if (option.backend === "scramjet" || option.backend === "gust") {
+      const settings = createElement("button", {
+        className: "backend-settings-link",
+        attributes: { type: "button" },
+        text: option.backend === "scramjet" ? "Settings" : "Open",
+      });
+      bindEvent(settings, "click", (event) => {
+        event.stopPropagation();
+        backendMenu.classList.remove("open");
+        fireAction(option.backend === "scramjet" ? "open-penguin-settings" : "open-gust-settings");
+      });
+      row.appendChild(settings);
+    }
+    backendMenu.appendChild(row);
+  });
+  bindEvent(backendBtn, "click", () => backendMenu.classList.toggle("open"));
+  addressWrapper.appendChild(backendBtn);
   nav.appendChild(addressWrapper);
+  nav.appendChild(backendMenu);
   const actionGroup = createElement("div", { className: "nav-action-group" });
   const sidebarBtn = createElement("button", {
     className: "nav-action-btn",
@@ -702,6 +758,9 @@ function buildNavRow(suffix, initialUrl, fireAction, els) {
   els.lockIcon = lockIcon;
   els.starBtn = starBtn;
   els.homeBtn = homeBtn;
+  els.backendBtn = backendBtn;
+  els.backendLabel = backendLabel;
+  els.backendMenu = backendMenu;
   els.actionGroup = actionGroup;
   els.sidebarBtn = sidebarBtn;
   els.paletteBtn = paletteBtn;
@@ -1132,8 +1191,19 @@ export function buildBrowserView(rootContainer, opts = {}) {
     onSidebarMode: (on) => {
       applySidebarMode(on);
       renderTabStrip();
+      syncBackendButton();
     },
   });
+  function syncBackendButton() {
+    const active = store.getActive?.();
+    const backend = active?.backend || "native";
+    const labels = { native: "Normal", scramjet: "Scramjet", gust: "GUST" };
+    if (els.backendLabel) els.backendLabel.textContent = labels[backend] || "Normal";
+    if (els.backendBtn) {
+      els.backendBtn.dataset.backend = backend;
+      els.backendBtn.title = "Backend for this tab: " + (labels[backend] || "Normal");
+    }
+  }
   function forwardViewportKeys(viewport) {
     if (!viewport || viewport.dataset.keysForwarded === "1") return;
     let doc = null;
@@ -1526,6 +1596,7 @@ export function buildBrowserView(rootContainer, opts = {}) {
     },
     refresh() {
       renderTabStrip();
+      syncBackendButton();
       store.renderBookmarkBar();
       store.updateStarButton();
       store.updateMenuBadges();
@@ -1534,7 +1605,10 @@ export function buildBrowserView(rootContainer, opts = {}) {
       if (typeof store.destroy === "function") store.destroy();
     },
   };
-  store.setChangeListener(renderTabStrip);
+  store.setChangeListener(() => {
+    renderTabStrip();
+    syncBackendButton();
+  });
   let activePopup = null;
   function handlePopupKey(keyEvent) {
     if (keyEvent.key === "Escape") {
@@ -1941,6 +2015,7 @@ export function buildBrowserView(rootContainer, opts = {}) {
   store.updateStarButton();
   store.updateMenuBadges();
   renderTabStrip();
+  syncBackendButton();
   syncAddress(initialUrl);
   return {
     root,

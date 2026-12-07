@@ -4,8 +4,24 @@ export const DEFAULT_WISP_URL =
   "wss://hurt-agata-liventcord-api-7072e9a6.koyeb.app/";
 
 export const WISP_SERVERS = [
-  { name: "Reeyuki Wisp", url: DEFAULT_WISP_URL },
-  { name: "Mercury Wisp", url: "wss://wisp.mercurywork.shop/" },
+  { name: "Reeyuki Wisp (YukiOS default)", url: "wss://hurt-agata-liventcord-api-7072e9a6.koyeb.app/" },
+  { name: "Mercury Workshop", url: "wss://wisp.mercurywork.shop/" },
+  { name: "Anura Wisp", url: "wss://anura.pro/" },
+  { name: "PenguinProxy / Dash", url: "wss://dash.goip.de/wisp/" },
+  { name: "GUST Wisp RHW", url: "wss://wisp.rhw.one/wisp/" },
+  { name: "GX Definitely Science", url: "wss://definitelyscience.com/wisp/" },
+  { name: "GX / GUST Mages", url: "wss://mages.io/wisp/" },
+  { name: "GX Lichology", url: "wss://lichology.com/wisp/" },
+  { name: "GX Motor-Cycle", url: "wss://motor-cycle-part.org/wisp/" },
+  { name: "GX Area ForwarderSoft", url: "wss://area.forwardersoft.com/wisp/" },
+  { name: "GX The Nest", url: "wss://truf.the-nest.at/wisp/" },
+  { name: "GX Thoughts ForwarderSoft", url: "wss://thoughts.forwardersoft.com/wisp/" },
+  { name: "GX / GUST Terbium", url: "wss://wisp.terbiumon.top/wisp/" },
+  { name: "GX / GUST Nebula", url: "wss://nebulaproxy.io/wisp/" },
+  { name: "GX / GUST InvisiProxy", url: "wss://invisiproxy.com/wisp/" },
+  { name: "GX ForwarderSoft Homework", url: "wss://english.algebra.teacher.vocabulary.homework.forwardersoft.com/wisp/" },
+  { name: "GUST FreeWisp", url: "wss://wisp.freewisp.org/" },
+  { name: "GUST FreeWisp legacy", url: "wss://freewisp.org/" },
 ];
 
 const RETIRED_WISP_URLS = [

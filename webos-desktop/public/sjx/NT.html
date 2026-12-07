@@ -1,0 +1,667 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <title>New Tab</title>
+
+    <link
+      rel="stylesheet"
+      href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css"
+    />
+    <link rel="stylesheet" href="themes.css" />
+    <style>
+      @import url("https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap");
+
+      :root {
+        --bg: #0a0a0a;
+        --surface: #0f0f0f;
+        --surface-hover: #1a1a1a;
+        --surface-active: #252525;
+        --border: #1f1f1f;
+        --border-light: #2a2a2a;
+
+        --text: #e4e4e7;
+        --text-muted: #71717a;
+        --text-dim: #52525b;
+
+        --accent: #ffffff;
+        --accent-dim: rgba(255, 255, 255, 0.8);
+        --accent-glow: rgba(255, 255, 255, 0.1);
+
+        --success: #22c55e;
+        --warning: #f59e0b;
+        --error: #ef4444;
+        --info: #3b82f6;
+
+        --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
+        --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.4);
+        --shadow-lg: 0 8px 24px rgba(0, 0, 0, 0.5);
+        --shadow-xl: 0 16px 48px rgba(0, 0, 0, 0.6);
+
+        --space-xs: 4px;
+        --space-sm: 8px;
+        --space-md: 16px;
+        --space-lg: 24px;
+        --space-xl: 32px;
+        --space-2xl: 48px;
+
+        --radius-sm: 4px;
+        --radius-md: 8px;
+        --radius-lg: 12px;
+        --radius-xl: 16px;
+        --radius-full: 9999px;
+
+        --transition-fast: 0.1s ease;
+        --transition-normal: 0.2s ease;
+        --transition-slow: 0.3s ease;
+
+        --font-sans: "Inter", system-ui, -apple-system, sans-serif;
+        --font-mono: "JetBrains Mono", "Fira Code", monospace;
+
+        --bg-image: none;
+      }
+
+      * {
+        box-sizing: border-box;
+        margin: 0;
+        padding: 0;
+      }
+
+      body {
+        font-family: "Inter", system-ui, sans-serif;
+        background: var(--bg);
+        color: var(--text);
+        min-height: 100vh;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        padding: 60px 30px;
+      }
+
+      html[data-custom-bg] body {
+        background: transparent;
+      }
+
+      * {
+        scrollbar-width: thin;
+        scrollbar-color: var(--border-light) transparent;
+      }
+
+      *::-webkit-scrollbar {
+        width: 8px;
+        height: 8px;
+      }
+
+      *::-webkit-scrollbar-track {
+        background: transparent;
+      }
+
+      *::-webkit-scrollbar-thumb {
+        background: var(--border-light);
+        border-radius: 4px;
+        border: 2px solid transparent;
+        background-clip: content-box;
+      }
+
+      *::-webkit-scrollbar-thumb:hover {
+        background: var(--accent-dim);
+        border: 2px solid transparent;
+        background-clip: content-box;
+      }
+
+      *::-webkit-scrollbar-corner {
+        background: transparent;
+      }
+
+      .brand {
+        font-size: 5rem;
+        font-weight: 600;
+        letter-spacing: -2px;
+        margin-bottom: 16px;
+        color: var(--accent);
+      }
+
+      .date {
+        font-size: 21px;
+        color: var(--text-muted);
+        margin-bottom: 48px;
+      }
+
+      .search-box {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        padding: 18px 24px;
+        width: 100%;
+        max-width: 600px;
+        margin-bottom: 56px;
+      }
+
+      .search-box i {
+        color: var(--text-muted);
+        font-size: 21px;
+      }
+
+      .search-box input {
+        flex: 1;
+        background: transparent;
+        border: none;
+        outline: none;
+        color: var(--text);
+        font-size: 21px;
+        font-family: inherit;
+      }
+
+      .search-box input::placeholder {
+        color: var(--text-dim);
+      }
+
+      .search-box select {
+        background: var(--surface-hover);
+        border: none;
+        border-radius: 8px;
+        color: var(--text-muted);
+        padding: 10px 14px;
+        font-size: 18px;
+        cursor: pointer;
+        outline: none;
+      }
+
+      .shortcuts {
+        display: grid;
+        grid-template-columns: repeat(5, 1fr);
+        gap: 24px;
+        max-width: 640px;
+        width: 100%;
+      }
+
+      .shortcut {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        gap: 12px;
+        text-decoration: none;
+        cursor: pointer;
+      }
+
+      .shortcut-icon {
+        width: 72px;
+        height: 72px;
+        background: var(--surface);
+        border: 1px solid var(--border);
+        border-radius: 16px;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        transition: all 0.15s;
+      }
+
+      .shortcut:hover .shortcut-icon {
+        background: var(--surface-hover);
+        transform: translateY(-2px);
+      }
+
+      .shortcut-icon img {
+        width: 32px;
+        height: 32px;
+        filter: brightness(0) invert(0.7);
+      }
+
+      .shortcut-icon i {
+        font-size: 30px;
+        color: var(--text-muted);
+      }
+
+      .shortcut-label {
+        font-size: 17px;
+        color: var(--text-muted);
+        text-align: center;
+        max-width: 90px;
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .shortcut:hover .shortcut-label {
+        color: var(--text);
+      }
+
+      .quote {
+        position: fixed;
+        bottom: 32px;
+        font-size: 20px;
+        color: var(--text-dim);
+        max-width: 500px;
+        text-align: center;
+      }
+
+      .loader {
+        position: fixed;
+        inset: 0;
+        background: rgba(0, 0, 0, 0.9);
+        display: none;
+        align-items: center;
+        justify-content: center;
+        z-index: 100;
+      }
+
+      .loader.show {
+        display: flex;
+      }
+
+      .spinner {
+        width: 32px;
+        height: 32px;
+        border: 2px solid var(--border);
+        border-top-color: var(--accent);
+        border-radius: 50%;
+        animation: spin 0.8s linear infinite;
+      }
+
+      @keyframes spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+      /* Penguin New Tab — Liquid Glass + editable wordmark */
+      :root {
+        --penguin-glass-blur: 26px;
+        --penguin-glass-opacity: .66;
+        --penguin-glass-saturation: 185%;
+        --penguin-glass-border: rgba(255,255,255,.34);
+        --penguin-glass-radius: 26px;
+        --penguin-word-color: #00000086;
+        --penguin-word-font: sans-serif;
+        --penguin-word-size: 120px;
+        --penguin-word-weight: 800;
+        --penguin-word-spacing: -.075em;
+        --penguin-word-shadow: 2px 2px 20px blue, -2px -2px 2px red, 2px 2px 30px #ff0000a3;
+      }
+      body {
+        position: relative;
+        isolation: isolate;
+        padding: 54px 24px;
+      }
+      body::before {
+        content: "";
+        position: fixed;
+        inset: -25%;
+        z-index: -1;
+        pointer-events: none;
+        background:
+          radial-gradient(ellipse at 18% 22%, color-mix(in srgb, var(--accent) 23%, transparent), transparent 42%),
+          radial-gradient(ellipse at 82% 78%, rgba(70,115,255,.16), transparent 44%);
+        filter: blur(35px);
+      }
+      .brand {
+        color: var(--penguin-word-color);
+        font-family: var(--penguin-word-font);
+        font-size: clamp(42px, min(var(--penguin-word-size), 14vw), 120px);
+        font-weight: var(--penguin-word-weight);
+        letter-spacing: var(--penguin-word-spacing);
+        line-height: 1.05;
+        margin: 0 0 14px;
+        text-shadow: var(--penguin-word-shadow);
+        -webkit-background-clip: text;
+        background-clip: text;
+        transition: text-shadow .25s ease, color .25s ease, transform .25s ease;
+      }
+      .brand:hover { transform: translateY(-2px) scale(1.015); }
+      .date { margin-bottom: 38px; }
+      .search-box, .shortcut, .shortcut-icon, #addShortcut {
+        border: 1px solid var(--penguin-glass-border);
+        background: color-mix(in srgb, var(--surface) calc(var(--penguin-glass-opacity) * 100%), transparent);
+        backdrop-filter: blur(var(--penguin-glass-blur)) saturate(var(--penguin-glass-saturation));
+        -webkit-backdrop-filter: blur(var(--penguin-glass-blur)) saturate(var(--penguin-glass-saturation));
+        box-shadow: inset 0 1px 0 rgba(255,255,255,.2), inset 0 -1px 0 rgba(0,0,0,.08), 0 12px 36px rgba(0,0,0,.16);
+        border-radius: var(--penguin-glass-radius);
+      }
+      .search-box {
+        max-width: 660px;
+        padding: 18px 22px;
+        transition: border-color .2s ease, box-shadow .2s ease, transform .2s ease;
+      }
+      .search-box:focus-within {
+        border-color: color-mix(in srgb, var(--accent) 65%, white);
+        box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 13%, transparent), inset 0 1px 0 rgba(255,255,255,.25), 0 16px 42px rgba(0,0,0,.2);
+        transform: translateY(-2px);
+      }
+      .search-box select {
+        background: rgba(255,255,255,.09);
+        border: 1px solid rgba(255,255,255,.12);
+        border-radius: 13px;
+        backdrop-filter: blur(12px);
+      }
+      .shortcuts { gap: 18px; max-width: 700px; }
+      .shortcut {
+        min-height: 104px;
+        padding: 15px 10px;
+        gap: 10px;
+        transition: transform .22s ease, box-shadow .22s ease, border-color .22s ease;
+      }
+      .shortcut:hover, #addShortcut:hover {
+        transform: translateY(-4px);
+        border-color: color-mix(in srgb, var(--accent) 55%, white);
+        box-shadow: inset 0 1px 0 rgba(255,255,255,.28), 0 16px 38px rgba(0,0,0,.22);
+      }
+      .shortcut-icon {
+        width: 48px;
+        height: 48px;
+        border-radius: 17px;
+        background-color: rgba(255,255,255,.1);
+      }
+      #addShortcut {
+        border-radius: var(--penguin-glass-radius);
+        transition: transform .22s ease, box-shadow .22s ease;
+      }
+      .loader {
+        background: rgba(5,8,16,.42);
+        backdrop-filter: blur(18px) saturate(160%);
+        -webkit-backdrop-filter: blur(18px) saturate(160%);
+      }
+      @media (max-width: 600px) {
+        body { padding: 38px 18px; }
+        .brand { font-size: clamp(42px, 18vw, 76px); }
+        .search-box { gap: 9px; padding: 14px; }
+        .search-box select { max-width: 112px; padding: 9px 7px; font-size: 14px; }
+        .shortcuts { grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+      }
+      @media (prefers-reduced-motion: reduce) {
+        .brand, .shortcut, #addShortcut, .search-box { transition: none !important; }
+      }
+    </style>
+    <script>
+      try {
+        const saved = localStorage.getItem("selectedTheme");
+        if (saved) document.documentElement.dataset.theme = saved;
+        if (localStorage.getItem("customBgActive") === "1")
+          document.documentElement.dataset.customBg = "";
+        const custom = localStorage.getItem("customColors");
+        if (custom) {
+          const colors = JSON.parse(custom);
+          const root = document.documentElement;
+          for (const [k, v] of Object.entries(colors)) {
+            root.style.setProperty(k, v);
+          }
+        }
+      } catch (e) {}
+    </script>
+  </head>
+
+  <body>
+    <div class="loader" id="loader">
+      <div class="spinner"></div>
+    </div>
+
+    <div class="brand" id="brand">Penguin</div>
+    <div class="date" id="date"></div>
+
+    <form class="search-box" id="searchForm">
+      <i class="fa-solid fa-magnifying-glass"></i>
+      <input
+        type="text"
+        id="searchInput"
+        placeholder="Search the web..."
+        autocomplete="off"
+      />
+      <select id="engine">
+        <option value="https://search.brave.com/search?q=">Brave</option>
+        <option value="https://duckduckgo.com/?q=">DuckDuckGo</option>
+        <option value="https://www.bing.com/search?q=">Bing</option>
+        <option value="https://search.yahoo.com/search?p=">Yahoo</option>
+        <option value="https://www.startpage.com/sp/search?query=">
+          Startpage
+        </option>
+        <option value="https://searx.be/search?q=">SearXNG</option>
+        <option value="https://www.qwant.com/?q=">Qwant</option>
+        <option value="https://swisscows.com/web?query=">Swisscows</option>
+        <option value="https://www.mojeek.com/search?q=">Mojeek</option>
+        <option value="https://yep.com/web?q=">Yep</option>
+        <option value="https://www.google.com/search?q=">Google</option>
+      </select>
+    </form>
+
+    <div class="shortcuts" id="shortcuts">
+      <a class="shortcut" data-url="https://youtube.com">
+        <div class="shortcut-icon">
+          <img
+            src="https://cdn.jsdelivr.net/gh/simple-icons/simple-icons/icons/youtube.svg"
+          />
+        </div>
+        <span class="shortcut-label">YouTube</span>
+      </a>
+      <a class="shortcut" data-url="https://github.com">
+        <div class="shortcut-icon">
+          <img
+            src="https://cdn.jsdelivr.net/gh/simple-icons/simple-icons/icons/github.svg"
+          />
+        </div>
+        <span class="shortcut-label">GitHub</span>
+      </a>
+      <a class="shortcut" data-url="https://discord.com">
+        <div class="shortcut-icon">
+          <img
+            src="https://cdn.jsdelivr.net/gh/simple-icons/simple-icons/icons/discord.svg"
+          />
+        </div>
+        <span class="shortcut-label">Discord</span>
+      </a>
+      <a class="shortcut" data-url="https://twitter.com">
+        <div class="shortcut-icon">
+          <img
+            src="https://cdn.jsdelivr.net/gh/simple-icons/simple-icons/icons/x.svg"
+          />
+        </div>
+        <span class="shortcut-label">Twitter</span>
+      </a>
+      <a class="shortcut" data-url="https://reddit.com">
+        <div class="shortcut-icon">
+          <img
+            src="https://cdn.jsdelivr.net/gh/simple-icons/simple-icons/icons/reddit.svg"
+          />
+        </div>
+        <span class="shortcut-label">Reddit</span>
+      </a>
+      <a class="shortcut" data-url="https://www.xbox.com/en-us/play">
+        <div class="shortcut-icon">
+          <img src="https://cdn-icons-png.flaticon.com/512/250/250562.png" />
+        </div>
+        <span class="shortcut-label">Xbox</span>
+      </a>
+      <a class="shortcut" data-url="https://netflix.com">
+        <div class="shortcut-icon">
+          <img
+            src="https://cdn.jsdelivr.net/gh/simple-icons/simple-icons/icons/netflix.svg"
+          />
+        </div>
+        <span class="shortcut-label">Netflix</span>
+      </a>
+      <a class="shortcut" data-url="https://twitch.tv">
+        <div class="shortcut-icon">
+          <img
+            src="https://cdn.jsdelivr.net/gh/simple-icons/simple-icons/icons/twitch.svg"
+          />
+        </div>
+        <span class="shortcut-label">Twitch</span>
+      </a>
+      <div class="shortcut" id="addShortcut">
+        <div class="shortcut-icon"><i class="fa-solid fa-plus"></i></div>
+        <span class="shortcut-label">Add</span>
+      </div>
+    </div>
+
+    <div
+      class="bookmarks-section"
+      id="bookmarks-section"
+      style="margin-top: 48px"
+    >
+      <h3
+        style="
+          color: var(--text-muted);
+          font-size: 16px;
+          text-transform: uppercase;
+          letter-spacing: 0.07em;
+          margin-bottom: 20px;
+        "
+      >
+        Bookmarks
+      </h3>
+      <div
+        class="shortcuts"
+        id="bookmarks-container"
+        style="grid-template-columns: repeat(auto-fill, minmax(100px, 1fr))"
+      ></div>
+    </div>
+
+    <div class="quote" id="quote"></div>
+
+    <script>
+      const $ = (s) => document.querySelector(s);
+      const readStoredArray = (key) => {
+        try {
+          const value = JSON.parse(localStorage.getItem(key) || "[]");
+          return Array.isArray(value) ? value : [];
+        } catch {
+          return [];
+        }
+      };
+      let navigationFallbackTimer = null;
+      const nav = (url) => {
+        const loader = $("#loader");
+        loader?.classList.add("show");
+        if (navigationFallbackTimer) clearTimeout(navigationFallbackTimer);
+        // If the proxy never commits the navigation, don't trap the New Tab
+        // page behind an infinite spinner.
+        navigationFallbackTimer = setTimeout(() => {
+          loader?.classList.remove("show");
+          navigationFallbackTimer = null;
+        }, 15000);
+        window.parent?.postMessage({ type: "navigate", url }, "*");
+      };
+      window.addEventListener("pagehide", () => {
+        if (navigationFallbackTimer) clearTimeout(navigationFallbackTimer);
+      });
+
+      function updateDate() {
+        const now = new Date();
+        $("#date").textContent = now.toLocaleDateString("en-US", {
+          weekday: "long",
+          month: "long",
+          day: "numeric",
+        });
+      }
+      updateDate();
+
+      window.addEventListener("message", (e) => {
+        if (e.data?.type === "theme" && e.data.vars) {
+          const root = document.documentElement;
+          for (const [key, value] of Object.entries(e.data.vars)) {
+            root.style.setProperty(key, value);
+          }
+          if (e.data.customBg) root.dataset.customBg = "";
+          else root.removeAttribute("data-custom-bg");
+        }
+      });
+
+      $("#searchForm").onsubmit = (e) => {
+        e.preventDefault();
+        const q = $("#searchInput").value.trim();
+        if (q) nav($("#engine").value + encodeURIComponent(q));
+      };
+
+      $("#shortcuts").onclick = (e) => {
+        const shortcut = e.target.closest(".shortcut[data-url]");
+        const addBtn = e.target.closest("#addShortcut");
+
+        if (shortcut) {
+          e.preventDefault();
+          nav(shortcut.dataset.url);
+        } else if (addBtn) {
+          const name = prompt("Shortcut name:");
+          if (!name) return;
+          let url = prompt("URL:");
+          if (!url) return;
+          if (!url.startsWith("http")) url = "https://" + url;
+
+          const shortcuts = readStoredArray("shortcuts");
+          shortcuts.push({ name: name.trim(), url });
+          try {
+            localStorage.setItem("shortcuts", JSON.stringify(shortcuts));
+            renderCustom();
+          } catch (error) {
+            alert("Couldn't save this shortcut. Browser storage may be full.");
+          }
+        }
+      };
+
+      function renderCustom() {
+        document
+          .querySelectorAll(".custom-shortcut")
+          .forEach((e) => e.remove());
+        const shortcuts = readStoredArray("shortcuts");
+        const addBtn = $("#addShortcut");
+        if (!addBtn) return;
+
+        shortcuts.forEach((s) => {
+          if (!s || typeof s.url !== "string") return;
+          const div = document.createElement("div");
+          div.className = "shortcut custom-shortcut";
+          div.dataset.url = s.url;
+          div.innerHTML = '<div class="shortcut-icon"><i class="fa-solid fa-link"></i></div>';
+          const label = document.createElement("span");
+          label.className = "shortcut-label";
+          label.textContent = String(s.name || "Shortcut");
+          div.appendChild(label);
+          addBtn.before(div);
+        });
+      }
+
+      function renderBookmarks() {
+        const container = document.getElementById("bookmarks-container");
+        if (!container) return;
+
+        const bookmarks = readStoredArray("scramjet_bookmarks");
+        container.innerHTML = "";
+
+        if (bookmarks.length === 0) {
+          document.getElementById("bookmarks-section").style.display = "none";
+          return;
+        }
+
+        document.getElementById("bookmarks-section").style.display = "block";
+
+        bookmarks.forEach((b) => {
+          const div = document.createElement("div");
+          div.className = "shortcut bookmark-shortcut";
+          div.dataset.url = b.url;
+          div.innerHTML = '<div class="shortcut-icon"><i class="fa-solid fa-star" style="color:var(--accent);"></i></div>';
+          const label = document.createElement("span");
+          label.className = "shortcut-label";
+          label.textContent = String(b.name || "Bookmark");
+          div.appendChild(label);
+          container.appendChild(div);
+        });
+      }
+
+      if (window.QUOTES?.length) {
+        $("#quote").textContent =
+          window.QUOTES[Math.floor(Math.random() * window.QUOTES.length)];
+      }
+
+      renderCustom();
+      renderBookmarks();
+
+      document.getElementById("bookmarks-container").onclick = (e) => {
+        const shortcut = e.target.closest(".shortcut[data-url]");
+        if (shortcut) {
+          e.preventDefault();
+          nav(shortcut.dataset.url);
+        }
+      };
+    </script>
+  </body>
+</html>

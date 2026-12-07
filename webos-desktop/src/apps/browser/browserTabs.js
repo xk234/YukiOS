@@ -21,6 +21,7 @@ import {
   checkWispHealth,
 } from "../../shared/transportRouter.js";
 import { buildYukiHomeSrcdoc } from "./yukiHome.js";
+import { ensureScramjetServiceWorker, getScramjetUrl } from "../../shared/scramjetBackend.js";
 import { escapeDinoGameAttr } from "../../shared/dino/dinoGame.js";
 import {
   isPluginEnabled as isWindowOpenPluginEnabled,
@@ -732,6 +733,13 @@ export function createTabsStore(viewportContainer, opts = {}) {
         openYukiPage(currentUrl.replace("yuki://", ""));
         return { handled: true, url };
       }
+      if (tab.backend === "scramjet" && /^https?:\/\//i.test(currentUrl)) {
+        await ensureScramjetServiceWorker();
+        tab.viewport.removeAttribute("srcdoc");
+        tab.viewport.src = getScramjetUrl(currentUrl);
+        applyZoomToViewport(tab);
+        return { handled: true, url };
+      }
       try {
         const result = await renderFileProtocolUrl(tab.viewport, url, {
           wispUrl: currentWispUrl(),
@@ -833,6 +841,7 @@ export function createTabsStore(viewportContainer, opts = {}) {
     viewportContainer.appendChild(viewport);
     const tab = {
       id,
+      backend: "native",
       title: titleFromUrl(target),
       url: target,
       favicon: faviconForUrl(target),

@@ -3473,3 +3473,39 @@
   align-items: center;
   padding: 12px 0 4px;
 }
+
+
+/* Per-tab proxy backend selector */
+.browser-native-root .nav { position: relative; }
+.browser-native-root .backend-mode-btn {
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;flex:0 0 auto;
+  min-width:82px;height:32px;margin-left:6px;padding:0 9px;
+  border:1px solid var(--border,rgba(128,128,128,.25));border-radius:8px;
+  background:var(--surface-1,rgba(128,128,128,.10));color:var(--text-primary);
+  font:inherit;font-size:11px;cursor:pointer;
+}
+.browser-native-root .backend-mode-btn:hover,
+.browser-native-root .backend-mode-btn[data-backend="scramjet"] { border-color:var(--brand,#6b8cff); }
+.browser-native-root .browser-backend-menu {
+  position:absolute;z-index:10000;top:calc(100% + 5px);right:12px;display:none;
+  width:min(330px,calc(100vw - 32px));padding:6px;
+  border:1px solid var(--glass-border,rgba(128,128,128,.3));border-radius:12px;
+  background:var(--bg-secondary,#171a22);color:var(--text-primary,#fff);
+  box-shadow:0 14px 40px rgba(0,0,0,.32);
+}
+.browser-native-root .browser-backend-menu.open { display:block; }
+.browser-native-root .backend-option-row {
+  display:flex;align-items:center;gap:6px;padding:3px;border-radius:8px;
+}
+.browser-native-root .backend-option-row:hover { background:var(--surface-hover,rgba(128,128,128,.12)); }
+.browser-native-root .backend-option {
+  display:flex;flex:1;min-width:0;flex-direction:column;align-items:flex-start;gap:3px;
+  padding:8px;border:0;background:transparent;color:inherit;text-align:left;cursor:pointer;
+}
+.browser-native-root .backend-option-title { font-size:12px;font-weight:650; }
+.browser-native-root .backend-option-detail { color:var(--text-muted,#999);font-size:10px;line-height:1.35; }
+.browser-native-root .backend-settings-link {
+  flex:0 0 auto;padding:6px 8px;border:1px solid var(--glass-border,rgba(128,128,128,.25));
+  border-radius:7px;background:transparent;color:var(--text-secondary,#ccc);
+  font:inherit;font-size:10px;cursor:pointer;
+}
