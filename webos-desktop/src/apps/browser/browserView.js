@@ -499,7 +499,7 @@ function buildNavRow(suffix, initialUrl, fireAction, els) {
       const settings = createElement("button", {
         className: "backend-settings-link",
         attributes: { type: "button" },
-        text: option.backend === "scramjet" ? "Settings" : "Open",
+        text: "Settings",
       });
       bindEvent(settings, "click", (event) => {
         event.stopPropagation();

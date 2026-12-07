@@ -503,7 +503,7 @@ export const APP_MANIFESTS = [
     serviceKey: "penguinProxyApp",
     type: "system",
     title: "PenguinProxy",
-    icon: "papirus:apps/internet-web-browser",
+    icon: "/sjx/logo.webp",
     launchType: "instance",
     windowIdPatterns: ["penguin-proxy"],
     windowSize: ["1180px", "760px"],

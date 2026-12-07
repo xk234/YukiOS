@@ -11,17 +11,19 @@ export async function ensureScramjetServiceWorker() {
         scope: "/sjx/",
         updateViaCache: "none",
       });
-      const ready = await navigator.serviceWorker.ready;
-      const active = registration.active || ready.active;
-      if (!active) throw new Error("The /sjx/ service worker did not activate.");
-      let candidates = [];
-      try { candidates = getWispCandidates(os.storage.get(StorageKeys.wispServer)); } catch {}
-      const urls = Array.isArray(candidates) ? candidates : [];
-      if (urls.length) active.postMessage({ type: "config", wispurl: urls[0], wispurls: urls });
+      await navigator.serviceWorker.ready;
       return registration;
     })().catch((error) => { registrationPromise = null; throw error; });
   }
-  return registrationPromise;
+  const registration = await registrationPromise;
+  const ready = await navigator.serviceWorker.ready;
+  const active = registration.active || ready.active;
+  if (!active) throw new Error("The /sjx/ service worker did not activate.");
+  let candidates = [];
+  try { candidates = getWispCandidates(os.storage.get(StorageKeys.wispServer)); } catch {}
+  const urls = Array.isArray(candidates) ? candidates : [];
+  if (urls.length) active.postMessage({ type: "config", wispurl: urls[0], wispurls: urls });
+  return registration;
 }
 
 function encodeScramjetTarget(target) {
