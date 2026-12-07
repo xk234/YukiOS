@@ -21,7 +21,7 @@ const WISP_SERVERS = [
   { name: "GUST FreeWisp legacy", url: "wss://freewisp.org/" },
 ];
 
-const BareMux = window.BareMux;
+const BareMuxApi = window.BareMux;
 
 const urlParams = new URLSearchParams(window.location.search);
 const wispParam = urlParams.get("wisp");
@@ -366,7 +366,7 @@ document.addEventListener("DOMContentLoaded", async function () {
     if (!basePath.endsWith("/")) basePath += "/";
     appBasePath = basePath;
 
-    if (!BareMux || typeof BareMux.BareMuxConnection !== "function") {
+    if (!BareMuxApi || typeof BareMuxApi.BareMuxConnection !== "function") {
       throw new Error("BareMux failed to load. Check that the pinned BareMux script is reachable and not blocked.");
     }
 
@@ -508,7 +508,7 @@ document.addEventListener("DOMContentLoaded", async function () {
 
       // This connection registers the page-side SharedWorker port provider.
       // The service worker installs the Epoxy transport after receiving config.
-      bareMuxConnection = new BareMux.BareMuxConnection(basePath + "bareworker.js");
+      bareMuxConnection = new BareMuxApi.BareMuxConnection(basePath + "bareworker.js");
       await withTimeout(
         setWispTransport(currentWisp),
         "Wisp configuration synchronization",
