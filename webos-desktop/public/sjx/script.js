@@ -118,6 +118,11 @@ const EPOXY_TRANSPORT_URL =
 
 // BareMux must be configured from this document (the page-side SharedWorker
 // provider). ServiceWorkerGlobalScope cannot create a SharedWorker connection.
+let configuredWisp = null;
+let transportSetupQueue = Promise.resolve();
+
+// Match the working PenguinProxy transport lifecycle: configure BareMux
+// from this document, then notify the Scramjet worker of the Wisp pool.
 async function setWispTransport(wisp) {
   if (!bareMuxConnection) {
     throw new Error("BareMux has not finished initializing.");
@@ -126,62 +131,37 @@ async function setWispTransport(wisp) {
     throw new Error("A valid Wisp server URL is required.");
   }
 
-  await withTimeout(
-    bareMuxConnection.setTransport(EPOXY_TRANSPORT_URL, [{ wisp }]),
-    "BareMux Epoxy transport setup",
-    15000,
-  );
+  const setup = transportSetupQueue.then(async () => {
+    if (configuredWisp === wisp) return;
+    let timeoutId;
+    try {
+      await Promise.race([
+        bareMuxConnection.setTransport(EPOXY_TRANSPORT_URL, [{ wisp }]),
+        new Promise((_, reject) => {
+          timeoutId = setTimeout(
+            () => reject(new Error("BareMux transport setup timed out.")),
+            30000,
+          );
+        }),
+      ]);
+      configuredWisp = wisp;
+    } finally {
+      if (timeoutId) clearTimeout(timeoutId);
+    }
+  });
+  transportSetupQueue = setup.catch(() => {});
+  await setup;
 
-  const controller = navigator.serviceWorker.controller;
+  const controller = navigator.serviceWorker?.controller;
   if (!controller) {
     throw new Error("The Scramjet service worker does not control this page yet.");
   }
-
-  const channel = new MessageChannel();
-  await new Promise((resolve, reject) => {
-    const timeout = setTimeout(() => {
-      channel.port1.close();
-      reject(new Error("The service worker did not acknowledge the active Wisp configuration."));
-    }, 8000);
-
-    channel.port1.onmessage = ({ data }) => {
-      clearTimeout(timeout);
-      channel.port1.close();
-      if (data?.ok) resolve();
-      else reject(new Error(data?.error || "The Wisp configuration was rejected."));
-    };
-
-    try {
-      controller.postMessage(
-        { type: "config", wispurl: wisp, wispurls: getWispUrls(wisp), port: channel.port2 },
-        [channel.port2],
-      );
-    } catch (error) {
-      clearTimeout(timeout);
-      channel.port1.close();
-      reject(error);
-    }
+  controller.postMessage({
+    type: "config",
+    wispurl: wisp,
+    wispurls: getWispUrls(wisp),
   });
 }
-
-// A service-worker retry can request a different Wisp. Reconfigure the
-// page-owned BareMux transport and acknowledge only after setTransport wins.
-navigator.serviceWorker?.addEventListener("message", async ({ data, ports }) => {
-  if (data?.type !== "penguin:set-wisp-transport") return;
-  const port = ports?.[0];
-  try {
-    await withTimeout(
-      bareMuxConnection.setTransport(EPOXY_TRANSPORT_URL, [{ wisp: data.wisp }]),
-      "BareMux backup transport setup",
-      15000,
-    );
-    port?.postMessage({ ok: true, wisp: data.wisp });
-  } catch (error) {
-    port?.postMessage({ ok: false, error: error?.message || String(error) });
-  } finally {
-    port?.close();
-  }
-});
 
 const APP_WISP_URLS = WISP_SERVERS.map((server) => server.url);
 const APP_DOMAINS = ["aether.bar", "hianime", "shittify"];
@@ -388,33 +368,6 @@ function setNekoEnabled(enabled) {
   else stopNekoPet();
 }
 
-async function getYukiOSPreferredWisp() {
-  if (wispParam) return wispParam;
-  try {
-    const db = await new Promise((resolve, reject) => {
-      const request = indexedDB.open("$scramjet");
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error || new Error("Could not open Scramjet settings."));
-    });
-    if (!db.objectStoreNames.contains("penguinConfig")) {
-      db.close();
-      throw new Error("YukiOS Wisp settings are not available yet.");
-    }
-    const saved = await new Promise((resolve, reject) => {
-      const transaction = db.transaction("penguinConfig", "readonly");
-      const request = transaction.objectStore("penguinConfig").get("wisp");
-      request.onsuccess = () => resolve(request.result);
-      request.onerror = () => reject(request.error || new Error("Could not read YukiOS Wisp settings."));
-    });
-    db.close();
-    const preferred = String(saved?.wispurl || "");
-    if (/^wss?:\/\//i.test(preferred)) return preferred;
-  } catch (error) {
-    console.warn("[Wisp] Could not read YukiOS's saved Wisp selection:", error);
-  }
-  return localStorage.getItem("proxServer") || DEFAULT_WISP;
-}
-
 document.addEventListener("DOMContentLoaded", async function () {
   const root = document.getElementById("app");
   const withTimeout = (promise, label, ms = 20000) =>
@@ -459,6 +412,17 @@ document.addEventListener("DOMContentLoaded", async function () {
     if (scramjetUrlCodec.decode(scramjetUrlCodec.encode(codecProbe)) !== codecProbe) {
       throw new Error("The URL-shuffle codec failed its startup round-trip check.");
     }
+
+      scramjet = new ScramjetController({
+        prefix: basePath,
+        files: {
+          wasm: basePath + "scramjet.wasm.wasm",
+          all: basePath + "scramjet.all.js",
+          sync: basePath + "scramjet.sync.js",
+        },
+        codec: scramjetUrlCodec,
+      });
+      await withTimeout(scramjet.init(), "Scramjet initialization");
 
     if (!("serviceWorker" in navigator)) {
       throw new Error("PenguinProxy requires service-worker support to initialize Scramjet.");
@@ -533,17 +497,6 @@ document.addEventListener("DOMContentLoaded", async function () {
         10000,
       );
 
-      scramjet = new ScramjetController({
-        prefix: basePath,
-        files: {
-          wasm: basePath + "scramjet.wasm.wasm",
-          all: basePath + "scramjet.all.js",
-          sync: basePath + "scramjet.sync.js",
-        },
-        codec: scramjetUrlCodec,
-      });
-      await withTimeout(scramjet.init(), "Scramjet initialization");
-
       if (typeof scramjet.modifyConfig === "function") {
         // Always synchronize the active codec, including the normal
         // encodeURIComponent/decodeURIComponent codec when shuffling is off.
@@ -571,17 +524,9 @@ document.addEventListener("DOMContentLoaded", async function () {
         }
       }
 
-      const currentWisp = await getYukiOSPreferredWisp();
-      localStorage.setItem("proxServer", currentWisp);
+      const currentWisp = localStorage.getItem("proxServer") || DEFAULT_WISP;
       reg.update();
-
-      // The page-side port provider is already registered; the service
-      // worker installs the Epoxy transport after receiving this config.
-      await withTimeout(
-        setWispTransport(currentWisp),
-        "Wisp configuration synchronization",
-        10000,
-      );
+      await setWispTransport(currentWisp);
     }
 
     const savedTheme = localStorage.getItem("selectedTheme");
