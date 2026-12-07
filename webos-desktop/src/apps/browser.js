@@ -43,7 +43,6 @@ import {
 } from "../core/ScramjetPopupManager.js";
 import { buildBrowserView } from "./browser/browserView.js";
 import { isEpoxyOnlyWisp } from "../shared/wispConfig.js";
-import { ensureScramjetServiceWorker, getScramjetUrl } from "../shared/scramjetBackend.js";
 const THEME_VARS = [
   "--brand",
   "--text-primary",
