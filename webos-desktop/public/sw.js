@@ -329,6 +329,12 @@ self.addEventListener("fetch", (event) => {
 
   const url = new URL(request.url);
 
+  // Let the dedicated Scramjet service worker own /sjx/ completely.
+  // Do not serve its navigation requests from YukiOS's offline shell/cache.
+  if (url.origin === self.location.origin && url.pathname.startsWith("/sjx/")) {
+    return;
+  }
+
   // System source overrides (existing feature)
   if (url.origin === self.location.origin && overrideMap.has(url.pathname)) {
     event.respondWith(
