@@ -392,18 +392,13 @@ document.addEventListener("DOMContentLoaded", async function () {
       throw new Error("The URL-shuffle codec failed its startup round-trip check.");
     }
 
-    scramjet = new ScramjetController({
-      prefix: basePath,
-      files: {
-        wasm: basePath + "scramjet.wasm.wasm",
-        all: basePath + "scramjet.all.js",
-        sync: basePath + "scramjet.sync.js",
-      },
-      codec: scramjetUrlCodec,
-    });
+    if (!("serviceWorker" in navigator)) {
+      throw new Error("PenguinProxy requires service-worker support to initialize Scramjet.");
+    }
 
-    await withTimeout(scramjet.init(), "Scramjet initialization");
-
+    // Register and activate the worker before opening Scramjet's IndexedDB.
+    // The worker creates/repairs the complete schema during activation, so
+    // the page controller can never win the first-open race with an empty DB.
     if ("serviceWorker" in navigator) {
       const reg = await withTimeout(
         navigator.serviceWorker.register(basePath + "sw.js", {
@@ -469,6 +464,17 @@ document.addEventListener("DOMContentLoaded", async function () {
         "Service worker control",
         10000,
       );
+
+      scramjet = new ScramjetController({
+        prefix: basePath,
+        files: {
+          wasm: basePath + "scramjet.wasm.wasm",
+          all: basePath + "scramjet.all.js",
+          sync: basePath + "scramjet.sync.js",
+        },
+        codec: scramjetUrlCodec,
+      });
+      await withTimeout(scramjet.init(), "Scramjet initialization");
 
       if (typeof scramjet.modifyConfig === "function") {
         // Always synchronize the active codec, including the normal
