@@ -489,7 +489,6 @@ function buildNavRow(suffix, initialUrl, fireAction, els) {
       attributes: { type: "button", role: "menuitemradio", "aria-checked": "false" },
     });
     pick.dataset.backend = option.backend;
-    });
     pick.appendChild(createElement("span", { className: "backend-option-title", text: option.title }));
     pick.appendChild(createElement("small", { className: "backend-option-detail", text: option.detail }));
     bindEvent(pick, "click", () => {
