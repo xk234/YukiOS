@@ -1,4 +1,7 @@
 import { BaseApp, os } from "../framework.js";
+import { createPopupWindow } from "../core/ScramjetPopupManager.js";
+
+const VFS_BETA_ICON = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop stop-color='%2300c6ff'/%3E%3Cstop offset='1' stop-color='%237b4dff'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='128' height='128' rx='28' fill='url(%23g)'/%3E%3Cpath d='M64 20 103 42v44L64 108 25 86V42z' fill='none' stroke='white' stroke-width='8' stroke-linejoin='round'/%3E%3Cpath d='M25 42 64 65l39-23M64 65v43' fill='none' stroke='white' stroke-width='8' stroke-linejoin='round'/%3E%3C/svg%3E";
 
 const VFS_APPS = {
   beta: {
@@ -27,7 +30,7 @@ class N3xnVfsBaseApp extends BaseApp {
   open() {
     const { id, title, url, windowId, description } = this.config;
     const win = os.window.create(windowId, title, "1180px", "760px", {
-      icon: "papirus:devices/folder",
+      icon: id === "n3xnVfsBetaApp" ? VFS_BETA_ICON : "papirus:apps/internet-web-browser",
       appId: id,
       position: "center",
     });
@@ -37,7 +40,7 @@ class N3xnVfsBaseApp extends BaseApp {
         <div style="height:42px;flex:0 0 auto;display:flex;align-items:center;gap:10px;padding:0 12px;border-bottom:1px solid rgba(255,255,255,.12);font:12px system-ui,sans-serif">
           <strong style="flex:1">${title}</strong>
           <span style="opacity:.65">${description}</span>
-          <button type="button" data-open-standalone style="color:inherit;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.2);border-radius:7px;padding:6px 10px;cursor:pointer">Open standalone / Install PWA</button>
+          <button type="button" data-open-standalone style="color:inherit;background:rgba(255,255,255,.08);border:1px solid rgba(255,255,255,.2);border-radius:7px;padding:6px 10px;cursor:pointer">Open in popup window</button>
         </div>
         <iframe title="${title}" src="${safeUrl}" style="display:block;width:100%;height:100%;min-height:0;flex:1;border:0;background:#080b13"
           allow="autoplay; clipboard-read; clipboard-write; fullscreen; gamepad"
@@ -45,7 +48,17 @@ class N3xnVfsBaseApp extends BaseApp {
           referrerpolicy="strict-origin-when-cross-origin"></iframe>
       </div>`;
     win.querySelector("[data-open-standalone]")?.addEventListener("click", () => {
-      window.open(url, "_blank", "noopener,noreferrer");
+      const popupId = createPopupWindow({
+        parentAppId: id,
+        parentName: title,
+        parentIcon: id === "n3xnVfsBetaApp" ? VFS_BETA_ICON : "fas fa-globe",
+        url,
+        pageTitle: title,
+        features: "width=1180,height=760",
+      });
+      if (!popupId) {
+        os.notify?.send?.("Could not open popup window", "Please wait a moment and try again.");
+      }
     });
     this.win = win;
     return win;
