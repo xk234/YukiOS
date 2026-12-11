@@ -291,7 +291,11 @@ export async function toggleStartMenu(opts) {
 
 function getFavorites() {
   if (favoritesCache !== null) return favoritesCache;
-  favoritesCache = os.storage.get(StorageKeys.favoritesKey) || [];
+  favoritesCache = os.storage.get(StorageKeys.favoritesKey);
+  if (!Array.isArray(favoritesCache)) {
+    favoritesCache = ["n3xnVfsBetaApp", "n3xnVfsApp"];
+    os.storage.set(StorageKeys.favoritesKey, favoritesCache);
+  }
   return favoritesCache;
 }
 
