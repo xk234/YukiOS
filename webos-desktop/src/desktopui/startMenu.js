@@ -292,10 +292,15 @@ export async function toggleStartMenu(opts) {
 function getFavorites() {
   if (favoritesCache !== null) return favoritesCache;
   favoritesCache = os.storage.get(StorageKeys.favoritesKey);
-  if (!Array.isArray(favoritesCache)) {
-    favoritesCache = ["n3xnVfsBetaApp", "n3xnVfsApp"];
-    os.storage.set(StorageKeys.favoritesKey, favoritesCache);
-  }
+  if (!Array.isArray(favoritesCache)) favoritesCache = [];
+  // Keep the two n3xn VFS releases in Favorites by default without
+  // overwriting any apps the user has already favorited.
+  const recommendedApps = ["n3xnVfsBetaApp", "n3xnVfsApp"];
+  favoritesCache = [
+    ...recommendedApps.filter((appId) => !favoritesCache.includes(appId)),
+    ...favoritesCache,
+  ];
+  os.storage.set(StorageKeys.favoritesKey, favoritesCache);
   return favoritesCache;
 }
 
