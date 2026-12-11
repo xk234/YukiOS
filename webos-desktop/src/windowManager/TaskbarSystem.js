@@ -696,20 +696,33 @@ export class TaskbarSystem {
   getPinnedItems() {
     try {
       let pinnedData = os.storage.get(StorageKeys.pinnedTaskbarItems) || [];
-      const obsoleteIds = ["animesApp"];
+      const obsoleteIds = ["animesApp", "penguinProxyApp"];
       const filteredPinned = pinnedData.filter(
         (item) => !obsoleteIds.includes(item.appId),
       );
       if (filteredPinned.length !== pinnedData.length) {
         pinnedData = filteredPinned;
         os.storage.set(StorageKeys.pinnedTaskbarItems, pinnedData);
-        try {
-          const order = os.storage.get(StorageKeys.taskbarOrder) || [];
-          const cleanedOrder = order.filter((id) => !obsoleteIds.includes(id));
-          if (cleanedOrder.length !== order.length)
-            os.storage.set(StorageKeys.taskbarOrder, cleanedOrder);
-        } catch {}
       }
+
+      // Remove retired app IDs from saved ordering and put VFS Beta beside
+      // the browser pin, without disturbing the user's other taskbar choices.
+      try {
+        let order = os.storage.get(StorageKeys.taskbarOrder) || [];
+        const cleanedOrder = order.filter(
+          (id) => !obsoleteIds.includes(id) && id !== "penguinProxyApp-pinned",
+        );
+        order = cleanedOrder;
+        if (!order.includes("n3xnVfsBetaApp")) {
+          const browserIndex = order.indexOf("browserApp");
+          if (browserIndex >= 0) order.splice(browserIndex + 1, 0, "n3xnVfsBetaApp");
+          else order.unshift("n3xnVfsBetaApp");
+        }
+        if (JSON.stringify(order) !== JSON.stringify(os.storage.get(StorageKeys.taskbarOrder) || [])) {
+          os.storage.set(StorageKeys.taskbarOrder, order);
+        }
+      } catch {}
+
       const tvPinnedWinId = "tv-streaming-pinned";
       const hasTvDefaultPin = pinnedData.some(
         (item) => item.winId === tvPinnedWinId,
@@ -745,10 +758,10 @@ export class TaskbarSystem {
           color: null,
         },
         {
-          winId: "penguinProxyApp-pinned",
-          appId: "penguinProxyApp",
-          title: "PenguinProxy",
-          iconValue: "papirus:apps/internet-web-browser",
+          winId: "n3xnVfsBetaApp-pinned",
+          appId: "n3xnVfsBetaApp",
+          title: "n3xn VFS Beta",
+          iconValue: "https://beta.xkvf.pages.dev/icons/icon-192.png",
           color: null,
         },
         {
@@ -793,12 +806,15 @@ export class TaskbarSystem {
         return updatedPinnedItems;
       }
 
-      const penguinDefault = defaultApps.find((app) => app.appId === "penguinProxyApp");
-      if (
-        penguinDefault &&
-        !pinnedData.some((item) => item.appId === "penguinProxyApp")
-      ) {
-        pinnedData = [...pinnedData, penguinDefault];
+      const betaDefault = defaultApps.find((app) => app.appId === "n3xnVfsBetaApp");
+      if (betaDefault && !pinnedData.some((item) => item.appId === "n3xnVfsBetaApp")) {
+        const browserIndex = pinnedData.findIndex((item) => item.appId === "browserApp");
+        const insertAt = browserIndex >= 0 ? browserIndex + 1 : 0;
+        pinnedData = [
+          ...pinnedData.slice(0, insertAt),
+          betaDefault,
+          ...pinnedData.slice(insertAt),
+        ];
         os.storage.set(StorageKeys.pinnedTaskbarItems, pinnedData);
       }
 
@@ -808,7 +824,6 @@ export class TaskbarSystem {
       return [];
     }
   }
-
   savePinnedItems(pinnedItems) {
     try {
       os.storage.set(StorageKeys.pinnedTaskbarItems, pinnedItems);
