@@ -36,7 +36,7 @@ const HARDCODED_DESKTOP_ICONS = [
   {
     app: "n3xnVfsBetaApp",
     name: "n3xn VFS Beta",
-    icon: "https://beta.xkvf.pages.dev/icons/icon-192.png",
+    icon: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 128 128'%3E%3Cdefs%3E%3ClinearGradient id='g' x1='0' y1='0' x2='1' y2='1'%3E%3Cstop stop-color='%2300c6ff'/%3E%3Cstop offset='1' stop-color='%237b4dff'/%3E%3C/linearGradient%3E%3C/defs%3E%3Crect width='128' height='128' rx='28' fill='url(%23g)'/%3E%3Cpath d='M64 20 103 42v44L64 108 25 86V42z' fill='none' stroke='white' stroke-width='8' stroke-linejoin='round'/%3E%3Cpath d='M25 42 64 65l39-23M64 65v43' fill='none' stroke='white' stroke-width='8' stroke-linejoin='round'/%3E%3C/svg%3E",
   },
   {
     app: "systemAppsApp",
