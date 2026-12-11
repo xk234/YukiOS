@@ -30,8 +30,7 @@ import { SystemAppsApp } from "./apps/systemApps.js";
 import { LaunchpadApp } from "./apps/launchpad.js";
 import { RhythmsApp } from "./apps/rhythms.js";
 import { BrowserApp } from "./apps/browser.js";
-import { PenguinProxyApp } from "./apps/penguinProxy.js";
-import { GustApp } from "./apps/gust.js";
+import { N3xnVfsBetaApp, N3xnVfsApp } from "./apps/n3xnVfs.js";
 import { YoutubeApp } from "./apps/youtube.js";
 import { TorrentClientApp } from "./apps/torrentClient.js";
 import { VirtualMachineManagerApp } from "./apps/virtualMachineManager.js";
@@ -91,8 +90,8 @@ const APP_CLASS_MAP = {
   launchpadApp: LaunchpadApp,
   rhythmsApp: RhythmsApp,
   browserApp: BrowserApp,
-  penguinProxyApp: PenguinProxyApp,
-  gustApp: GustApp,
+  n3xnVfsBetaApp: N3xnVfsBetaApp,
+  n3xnVfsApp: N3xnVfsApp,
   youtubeApp: YoutubeApp,
   torrentClientApp: TorrentClientApp,
   virtualMachineManagerApp: VirtualMachineManagerApp,
