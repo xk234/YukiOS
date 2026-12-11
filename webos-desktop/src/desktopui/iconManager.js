@@ -34,6 +34,11 @@ import {
 const HARDCODED_DESKTOP_ICONS = [
   { app: "explorerApp", name: "Files", icon: "static/icons/explorerwin11.png" },
   {
+    app: "n3xnVfsBetaApp",
+    name: "n3xn VFS Beta",
+    icon: "https://beta.xkvf.pages.dev/icons/icon-192.png",
+  },
+  {
     app: "systemAppsApp",
     name: "System Apps",
     icon: "papirus:apps/utilities-tweak-tool",
